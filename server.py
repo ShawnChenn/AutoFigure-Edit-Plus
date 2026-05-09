@@ -480,6 +480,7 @@ def _build_history_item(job_id: str) -> dict | None:
         "thumbnail_kind": thumbnail["kind"],
         "primary_artifact": primary,
         "open_url": f"/canvas.html?job={job_id}&source=history",
+        "edit_url": f"/edit.html?job={job_id}",
         "artifacts": artifacts,
     }
 
@@ -740,6 +741,97 @@ def _ensure_port_free(port: int) -> None:
         return
     _terminate_pids(pids)
 
+
+
+
+@app.get("/api/svgs")
+def list_svgs() -> JSONResponse:
+    """List all SVG files across history jobs for the edit page."""
+    items = []
+    if OUTPUTS_DIR.is_dir():
+        for output_dir in sorted(OUTPUTS_DIR.iterdir(), key=_history_sort_key, reverse=True):
+            if not output_dir.is_dir():
+                continue
+            job_id = output_dir.name
+            for svg_name in ("final.svg", "optimized_template.svg", "template.svg"):
+                svg_path = output_dir / svg_name
+                if svg_path.is_file():
+                    rel = svg_path.relative_to(output_dir).as_posix()
+                    stat = svg_path.stat()
+                    items.append({
+                        "job_id": job_id,
+                        "name": svg_name,
+                        "kind": _classify_artifact(rel),
+                        "url": f"/api/artifacts/{job_id}/{rel}",
+                        "size": stat.st_size,
+                        "updated_at": _iso_from_timestamp(stat.st_mtime),
+                    })
+    return JSONResponse({"items": items, "count": len(items)})
+
+
+@app.post("/api/upload-svg")
+async def upload_svg(file: UploadFile = File(...)) -> JSONResponse:
+    """Upload an SVG file for editing. Saves to uploads/ and returns a URL."""
+    if not file.filename:
+        raise HTTPException(status_code=400, detail="No file provided")
+
+    ext = Path(file.filename).suffix.lower()
+    if ext not in {".svg", ".svgz"}:
+        raise HTTPException(status_code=400, detail="File must be an SVG")
+
+    data = await file.read()
+    if len(data) > 20 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="File too large")
+
+    name = f"{uuid.uuid4().hex}{ext}"
+    out_path = UPLOADS_DIR / name
+    out_path.write_bytes(data)
+
+    return JSONResponse({
+        "url": f"/api/uploads/{name}",
+        "name": file.filename,
+        "size": len(data),
+    })
+
+
+@app.get("/api/svg-content")
+def get_svg_content(url: str = "") -> JSONResponse:
+    """Read SVG content from a local path (under outputs/ or uploads/)."""
+    if not url:
+        raise HTTPException(status_code=400, detail="Missing url parameter")
+
+    # Resolve relative server paths like /api/artifacts/{job_id}/{path} or /api/uploads/{name}
+    if url.startswith("/api/artifacts/"):
+        parts = url[len("/api/artifacts/"):].split("/", 1)
+        if len(parts) != 2:
+            raise HTTPException(status_code=400, detail="Invalid artifact URL")
+        job_id, path = parts
+        output_dir = _resolve_output_dir(job_id)
+        if not output_dir:
+            raise HTTPException(status_code=404, detail="Job not found")
+        candidate = (output_dir / path).resolve()
+        try:
+            candidate.relative_to(output_dir.resolve())
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid path")
+        if not candidate.is_file():
+            raise HTTPException(status_code=404, detail="File not found")
+    elif url.startswith("/api/uploads/"):
+        filename = url[len("/api/uploads/"):]
+        candidate = (UPLOADS_DIR / filename).resolve()
+        if not str(candidate).startswith(str(UPLOADS_DIR.resolve())):
+            raise HTTPException(status_code=400, detail="Invalid path")
+        if not candidate.is_file():
+            raise HTTPException(status_code=404, detail="File not found")
+    else:
+        raise HTTPException(status_code=400, detail="Unsupported URL format")
+
+    try:
+        content = candidate.read_text(encoding="utf-8")
+    except Exception:
+        raise HTTPException(status_code=500, detail="Failed to read SVG file")
+
+    return JSONResponse({"content": content, "name": candidate.name, "size": candidate.stat().st_size})
 
 app.mount("/", StaticFiles(directory=WEB_DIR, html=True), name="static")
 

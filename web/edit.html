@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AutoFigure-Edit SVG Editor</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body data-page="edit">
+    <div class="page">
+      <header class="topbar">
+        <div>
+          <div class="brand">
+            <img class="brand-logo" src="/favicon.svg" alt="DeepScientist logo" />
+            <span id="editBrandTitle">Edit SVG</span>
+          </div>
+          <div class="subtitle" id="editSubtitle">Open and edit existing SVG files.</div>
+        </div>
+        <div class="topbar-actions">
+          <a class="ghost topbar-link" id="editBackHomeBtn" href="/">Home</a>
+          <a class="ghost topbar-link history-action" id="editHistoryBtn" href="/history.html">History</a>
+          <button class="ghost" id="editExportBtn" disabled>Export SVG</button>
+          <button class="ghost" id="editSaveBtn" disabled>Save SVG</button>
+          <div class="lang-switch" data-lang-switch>
+            <button type="button" class="lang-chip" data-lang="zh">中文</button>
+            <button type="button" class="lang-chip" data-lang="en">EN</button>
+          </div>
+        </div>
+      </header>
+
+      <main class="edit-layout">
+        <!-- Left sidebar: SVG file picker -->
+        <aside class="edit-sidebar" id="editSidebar">
+          <div class="panel-header" id="editFileListTitle">SVG Files</div>
+
+          <!-- Upload zone -->
+          <div class="field-group">
+            <label class="field-label" id="editUploadLabel">Upload SVG</label>
+            <div class="upload-zone upload-zone--compact" id="editUploadZone">
+              <input id="editFileInput" class="file-input" type="file" accept=".svg,.svgz" />
+              <div class="upload-text" id="editUploadText">Drop SVG here or click</div>
+            </div>
+          </div>
+
+          <!-- SVG list from history -->
+          <div class="field-group">
+            <label class="field-label" id="editHistorySvgLabel">From History</label>
+            <div class="edit-svg-list" id="editSvgList">
+              <div class="edit-loading" id="editLoading">Loading...</div>
+            </div>
+          </div>
+        </aside>
+
+        <!-- Canvas area -->
+        <div class="edit-canvas">
+          <div class="canvas-shell">
+            <iframe
+              id="editSvgEditorFrame"
+              class="svg-frame"
+              title="SVG-Edit Canvas"
+            ></iframe>
+            <div id="editSvgFallback" class="svg-fallback">
+              <div class="fallback-title" id="editFallbackTitle">SVG-Edit not installed</div>
+              <div class="fallback-body" id="editFallbackBody">
+                Drop an SVG-Edit build into <code>web/vendor/svg-edit/</code> (editor/index.html) to enable editing.
+              </div>
+              <object id="editFallbackObject" type="image/svg+xml" class="fallback-object"></object>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <script src="/app.js"></script>
+  </body>
+</html>

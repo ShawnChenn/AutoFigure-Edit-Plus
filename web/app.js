@@ -301,6 +301,32 @@
           final_svg: "Final SVG ready",
         },
       },
+      edit: {
+        brand: "Edit SVG",
+        subtitle: "Open and edit existing SVG files.",
+        back_home: "Home",
+        file_list_title: "SVG Files",
+        upload_label: "Upload SVG",
+        upload_text: "Drop SVG here or click",
+        history_svg_label: "From History",
+        export_svg: "Export SVG",
+        save_svg: "Save SVG",
+        loading: "Loading...",
+        empty_title: "No SVG files found",
+        empty_body: "Run a pipeline first or upload an SVG file to start editing.",
+        fallback_title: "SVG-Edit not installed",
+        fallback_body: 'Drop an SVG-Edit build into <code>web/vendor/svg-edit/</code> (editor/index.html) to enable editing.',
+        upload_success: "SVG uploaded: {name}",
+        upload_failed: "Upload failed",
+        load_failed: "Failed to load SVG content",
+        only_svg: "Only SVG files are supported.",
+        save_success: "Saved to outputs/{job_id}/final.svg",
+        save_failed: "Save failed",
+        no_svg: "No SVG available to export.",
+        kind_final: "final",
+        kind_optimized: "optimized",
+        kind_template: "template",
+      },
       history: {
         nav: "History",
         brand: "History",
@@ -611,6 +637,32 @@
           final_svg: "最终 SVG 已就绪",
         },
       },
+      edit: {
+        brand: "编辑 SVG",
+        subtitle: "打开并编辑已有的 SVG 文件。",
+        back_home: "首页",
+        file_list_title: "SVG 文件",
+        upload_label: "上传 SVG",
+        upload_text: "拖拽 SVG 到此处或点击上传",
+        history_svg_label: "历史记录",
+        export_svg: "导出 SVG",
+        save_svg: "保存 SVG",
+        loading: "加载中...",
+        empty_title: "未找到 SVG 文件",
+        empty_body: "请先运行流水线或上传 SVG 文件来开始编辑。",
+        fallback_title: "SVG-Edit 未安装",
+        fallback_body: '将 SVG-Edit 构建放入 <code>web/vendor/svg-edit/</code>（editor/index.html）以启用编辑功能。',
+        upload_success: "SVG 已上传：{name}",
+        upload_failed: "上传失败",
+        load_failed: "加载 SVG 内容失败",
+        only_svg: "仅支持 SVG 文件。",
+        save_success: "已保存到 outputs/{job_id}/final.svg",
+        save_failed: "保存失败",
+        no_svg: "未检测到可导出的 SVG。",
+        kind_final: "最终",
+        kind_optimized: "优化模板",
+        kind_template: "模板",
+      },
       history: {
         nav: "历史图片",
         brand: "历史图片",
@@ -751,6 +803,8 @@
     initHistoryPage();
   } else if (page === "canvas") {
     initCanvasPage();
+  } else if (page === "edit") {
+    initEditPage();
   }
 
   function $(id) {
@@ -1903,14 +1957,27 @@
       updated.className = "history-card-updated";
       updated.textContent = t("history.updated", { time: formatHistoryTime(item.updated_at) });
 
+      const actions = document.createElement("div");
+      actions.className = "history-card-actions";
+
       const cta = document.createElement("div");
       cta.className = "history-card-action";
       cta.textContent = t("history.open");
+      actions.appendChild(cta);
+
+      if (item.edit_url) {
+        const editCta = document.createElement("a");
+        editCta.className = "history-card-action history-card-edit";
+        editCta.href = item.edit_url;
+        editCta.textContent = currentLocale === "zh" ? "编辑" : "Edit";
+        editCta.addEventListener("click", (e) => e.stopPropagation());
+        actions.appendChild(editCta);
+      }
 
       body.appendChild(topRow);
       body.appendChild(meta);
       body.appendChild(updated);
-      body.appendChild(cta);
+      body.appendChild(actions);
       card.appendChild(media);
       card.appendChild(body);
       return card;
@@ -2376,6 +2443,299 @@
       } catch (_err) {
         return "";
       }
+    }
+  }
+
+
+  async function initEditPage() {
+    const svgList = $("editSvgList");
+    const loading = $("editLoading");
+    const uploadZone = $("editUploadZone");
+    const fileInput = $("editFileInput");
+    const exportBtn = $("editExportBtn");
+    const saveBtn = $("editSaveBtn");
+    const iframe = $("editSvgEditorFrame");
+    const fallback = $("editSvgFallback");
+    const fallbackObject = $("editFallbackObject");
+
+    let svgEditAvailable = false;
+    let svgEditPath = null;
+    let svgReady = false;
+    let pendingSvgText = null;
+    let currentJobId = null;
+
+    function setEditLocale() {
+      setText("editBrandTitle", t("edit.brand"));
+      setText("editSubtitle", t("edit.subtitle"));
+      setText("editFileListTitle", t("edit.file_list_title"));
+      setText("editUploadLabel", t("edit.upload_label"));
+      setText("editUploadText", t("edit.upload_text"));
+      setText("editHistorySvgLabel", t("edit.history_svg_label"));
+      setText("editFallbackTitle", t("edit.fallback_title"));
+      setHTML("editFallbackBody", t("edit.fallback_body"));
+      setText("editHistoryBtn", t("history.nav"));
+      if (exportBtn) exportBtn.textContent = t("edit.export_svg");
+      if (saveBtn) saveBtn.textContent = t("edit.save_svg");
+    }
+
+    onLocaleChange(setEditLocale);
+    setEditLocale();
+
+    try {
+      const configRes = await fetch("/api/config");
+      if (configRes.ok) {
+        const config = await configRes.json();
+        svgEditAvailable = Boolean(config.svgEditAvailable);
+        svgEditPath = config.svgEditPath || null;
+      }
+    } catch (_err) {
+      svgEditAvailable = false;
+    }
+
+    if (svgEditAvailable && svgEditPath) {
+      iframe.src = svgEditPath;
+    } else {
+      fallback.classList.add("active");
+      iframe.style.display = "none";
+    }
+
+    iframe.addEventListener("load", () => {
+      svgReady = true;
+      if (pendingSvgText) {
+        tryEditLoadSvg(pendingSvgText);
+        pendingSvgText = null;
+      }
+    });
+
+    let svgItems = [];
+    try {
+      const res = await fetch("/api/svgs");
+      if (res.ok) {
+        const data = await res.json();
+        svgItems = Array.isArray(data.items) ? data.items : [];
+      }
+    } catch (_err) {
+      svgItems = [];
+    }
+
+    if (loading) loading.remove();
+
+    if (svgItems.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "edit-empty";
+      const emptyTitle = document.createElement("div");
+      emptyTitle.className = "edit-empty-title";
+      emptyTitle.textContent = t("edit.empty_title");
+      const emptyBody = document.createElement("div");
+      emptyBody.className = "edit-empty-body";
+      emptyBody.textContent = t("edit.empty_body");
+      empty.appendChild(emptyTitle);
+      empty.appendChild(emptyBody);
+      svgList.appendChild(empty);
+    } else {
+      for (const item of svgItems) {
+        const card = document.createElement("button");
+        card.type = "button";
+        card.className = "edit-svg-card";
+
+        const kind = document.createElement("span");
+        kind.className = "edit-svg-kind";
+        kind.textContent = formatEditKind(item.kind);
+
+        const name = document.createElement("span");
+        name.className = "edit-svg-name";
+        name.textContent = item.job_id + "/" + item.name;
+
+        const meta = document.createElement("span");
+        meta.className = "edit-svg-meta";
+        meta.textContent = formatFileSize(item.size) + " \u00b7 " + formatEditTime(item.updated_at);
+
+        card.appendChild(kind);
+        card.appendChild(name);
+        card.appendChild(meta);
+
+        card.addEventListener("click", () => loadSvgFromUrl(item.url, item.job_id));
+        svgList.appendChild(card);
+      }
+    }
+
+    if (uploadZone && fileInput) {
+      uploadZone.addEventListener("click", () => fileInput.click());
+      uploadZone.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        uploadZone.classList.add("dragover");
+      });
+      uploadZone.addEventListener("dragleave", () => uploadZone.classList.remove("dragover"));
+      uploadZone.addEventListener("drop", (e) => {
+        e.preventDefault();
+        uploadZone.classList.remove("dragover");
+        const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+        if (file) handleSvgUpload(file);
+      });
+      fileInput.addEventListener("change", () => {
+        const file = fileInput.files && fileInput.files[0];
+        if (file) handleSvgUpload(file);
+      });
+    }
+
+    async function handleSvgUpload(file) {
+      if (!file.name.toLowerCase().endsWith(".svg") && !file.name.toLowerCase().endsWith(".svgz")) {
+        alert(t("edit.only_svg"));
+        return;
+      }
+      const formData = new FormData();
+      formData.append("file", file);
+      try {
+        const res = await fetch("/api/upload-svg", { method: "POST", body: formData });
+        if (!res.ok) throw new Error("Upload failed");
+        const data = await res.json();
+        currentJobId = null;
+        await loadSvgFromUrl(data.url, null);
+      } catch (_err) {
+        alert(t("edit.upload_failed"));
+      }
+    }
+
+    async function loadSvgFromUrl(url, jobId) {
+      currentJobId = jobId;
+      try {
+        const res = await fetch("/api/svg-content?url=" + encodeURIComponent(url));
+        if (!res.ok) throw new Error("Load failed");
+        const data = await res.json();
+        const svgText = data.content || "";
+
+        if (svgEditAvailable) {
+          if (!svgReady) {
+            pendingSvgText = svgText;
+          } else {
+            const loaded = tryEditLoadSvg(svgText);
+            if (!loaded) {
+              iframe.src = svgEditPath + "?url=" + encodeURIComponent(url);
+            }
+          }
+        } else {
+          fallbackObject.data = url;
+        }
+
+        if (exportBtn) exportBtn.disabled = false;
+        if (saveBtn) saveBtn.disabled = false;
+      } catch (_err) {
+        alert(t("edit.load_failed"));
+      }
+    }
+
+    function tryEditLoadSvg(svgText) {
+      if (!iframe.contentWindow) return false;
+      const win = iframe.contentWindow;
+      if (win.svgEditor && typeof win.svgEditor.loadFromString === "function") {
+        win.svgEditor.loadFromString(svgText);
+        return true;
+      }
+      if (win.svgCanvas && typeof win.svgCanvas.setSvgString === "function") {
+        win.svgCanvas.setSvgString(svgText);
+        return true;
+      }
+      return false;
+    }
+
+    async function readEditSvg() {
+      const win = iframe && iframe.contentWindow;
+      if (!win) return null;
+      try {
+        if (win.svgEditor && typeof win.svgEditor.getSvgString === "function") {
+          return win.svgEditor.getSvgString();
+        }
+        if (win.svgEditor && win.svgEditor.svgCanvas && typeof win.svgEditor.svgCanvas.getSvgString === "function") {
+          return win.svgEditor.svgCanvas.getSvgString();
+        }
+        if (win.svgCanvas && typeof win.svgCanvas.getSvgString === "function") {
+          return win.svgCanvas.getSvgString();
+        }
+      } catch (_err) {
+        return null;
+      }
+      return null;
+    }
+
+    if (exportBtn) {
+      exportBtn.addEventListener("click", async () => {
+        const svgText = await readEditSvg();
+        if (!svgText) {
+          alert(t("edit.no_svg"));
+          return;
+        }
+        const blob = new Blob([svgText], { type: "image/svg+xml" });
+        const blobUrl = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = blobUrl;
+        a.download = currentJobId ? "autofigure-edit_" + currentJobId + ".svg" : "edited.svg";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(blobUrl);
+      });
+    }
+
+    if (saveBtn) {
+      saveBtn.addEventListener("click", async () => {
+        const svgText = await readEditSvg();
+        if (!svgText) {
+          alert(t("edit.no_svg"));
+          return;
+        }
+        if (!currentJobId) {
+          alert(currentLocale === "zh" ? "\u4e0a\u4f20\u7684\u6587\u4ef6\u65e0\u6cd5\u76f4\u63a5\u4fdd\u5b58\u56de\u670d\u52a1\u5668\uff0c\u8bf7\u4f7f\u7528\u5bfc\u51fa\u529f\u80fd\u3002" : "Uploaded files cannot be saved back to the server. Use Export instead.");
+          return;
+        }
+        const url = "/api/artifacts/" + encodeURIComponent(currentJobId) + "/final.svg";
+        try {
+          const res = await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ content: svgText }),
+          });
+          if (!res.ok) throw new Error("HTTP " + res.status);
+          alert(t("edit.save_success", { job_id: currentJobId }));
+        } catch (err) {
+          alert(t("edit.save_failed") + ": " + (err && err.message || String(err)));
+        }
+      });
+    }
+
+    function formatEditKind(kind) {
+      switch (kind) {
+        case "final_svg": return t("edit.kind_final");
+        case "optimized_template_svg": return t("edit.kind_optimized");
+        case "template_svg": return t("edit.kind_template");
+        default: return kind || "";
+      }
+    }
+
+    function formatFileSize(bytes) {
+      if (!bytes) return "0 B";
+      const units = ["B", "KB", "MB"];
+      let i = 0;
+      let size = bytes;
+      while (size >= 1024 && i < units.length - 1) { size /= 1024; i++; }
+      return size.toFixed(i === 0 ? 0 : 1) + " " + units[i];
+    }
+
+    function formatEditTime(value) {
+      if (!value) return "";
+      const date = new Date(value);
+      if (Number.isNaN(date.getTime())) return "";
+      return new Intl.DateTimeFormat(currentLocale === "zh" ? "zh-CN" : "en-US", {
+        dateStyle: "short",
+        timeStyle: "short",
+      }).format(date);
+    }
+
+    const params = new URLSearchParams(window.location.search);
+    const preJobId = params.get("job");
+    const prePath = params.get("path") || "final.svg";
+    if (preJobId) {
+      const url = "/api/artifacts/" + encodeURIComponent(preJobId) + "/" + encodeURIComponent(prePath);
+      loadSvgFromUrl(url, preJobId);
     }
   }
 

@@ -29,25 +29,6 @@
 
 ---
 
-
-
-
-https://github.com/user-attachments/assets/6f93deb4-9854-4f1e-8097-53b0c3378a0d
-
-
-
-
-
-## 🔥 News
-
-- **[2026.04.23]** 🚀 **AutoFigure-Edit v1.1** is now available. This release primarily adds user-supplied stage-1 figure import, official OpenAI model support including `gpt-image-2` and `gpt-5.5`, `custom` OpenAI-compatible routing, and a bilingual configuration workflow. See the full [release notes](releases/v1.1.md).
-- **[2026.03.24]** 🧠 Our sister project **DeepScientist v1.5** is now officially released. It is a local-first open-source autonomous research system for end-to-end scientific discovery. Explore it on [GitHub](https://github.com/ResearAI/DeepScientist) or read the [ICLR 2026 paper](https://openreview.net/forum?id=cZFgsLq8Gs).
-- **[2026.03.11]** 📄 Our **AutoFigure-Edit** paper is now available on [arXiv](https://arxiv.org/abs/2603.06674) and featured in 🤗[Hugging Face Daily Papers](https://huggingface.co/papers/2603.06674)! If you find our work helpful, please consider giving us an **upvote** on Hugging Face and **citing** our paper. Thank you! ❤️
-- **[2026.02.17]** 🚀 The **AutoFigure-Edit online platform** is now live! It is free for all scholars to use. Try it out at [deepscientist.cc](https://deepscientist.cc).
-- **[2026.01.26]** 🎉 AutoFigure has been accepted to **ICLR 2026**! You can read the paper on [arXiv](https://arxiv.org/abs/2602.03828).
-
----
-
 ## 🆕 V1.1 (2026.04.23)
 
 AutoFigure-Edit v1.1 is published as tag `v1.1`. This release focuses on two practical workflows that were still awkward in earlier public builds: starting from a user-supplied stage-1 academic figure, and running the pipeline cleanly with official OpenAI models or OpenAI-compatible gateways.
@@ -550,20 +531,6 @@ AutoFigure-edit/
 ```
 </details>
 
----
-
-## 🤝 Community & Support
-
-**WeChat Discussion Group**  
-Scan the QR code to join our community. If the code is expired, please add WeChat ID `nauhcutnil` or contact `tuchuan@mail.hfut.edu.cn`.
-
-<table>
-  <tr>
-    <td><img src="img/wechat11.jpg" width="200" alt="WeChat 2"/></td>
-  </tr>
-</table>
-
----
 
 ## 📜 Citation & License
 
@@ -632,3 +599,14 @@ Explore more open-source research tools from ResearAI:
 The optimal configuration for this project uses `gemini-3.1-flash-image-preview` from Google AI Studio [[https://aistudio.google.com/](https://aistudio.google.com/)] as the image generation model and `gemini-3.1-pro-preview` as the SVG conversion model. Each run costs approximately $0.50, consumes about 30,000 tokens, and takes around 20 minutes. **It is strongly recommended to use the 4K option for optimal performance**, as using 1K or 2K resolutions will result in the final generated SVG being unusually blurry.
 
 [Mainland China Notice] Gemini's Terms of Service do not permit access or usage by users in mainland China. If OpenRouter throws an error, it is often because an account registered in mainland China lacks the necessary permissions to use Gemini. **It is recommended to use an OpenRouter account registered in the United States or Europe and to ensure compliant usage.**
+
+### 使用方式
+
+1. 重新构建 Docker 镜像：docker compose build
+2. 重启容器：docker compose up -d
+3. 访问 http://localhost:8000/edit.html：
+    - 左侧列表会显示所有历史 job 中的 SVG 文件
+    - 点击即可在 SVG-Edit 中打开编辑
+    - 也可以拖拽/上传本地 SVG 文件
+    - 从历史页面点击 "编辑" 按钮可直接跳转
+4. 编辑完成后可 "导出 SVG" 下载，或 "保存 SVG" 写回 outputs/<job>/final.svg 并且把一开始的video删掉

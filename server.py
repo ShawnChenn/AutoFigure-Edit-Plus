@@ -108,6 +108,10 @@ class RunRequest(BaseModel):
     input_figure_path: Optional[str] = None
 
 
+class SaveArtifactRequest(BaseModel):
+    content: str = Field(..., description="Full file contents")
+
+
 app = FastAPI()
 
 JOBS: dict[str, Job] = {}
@@ -348,6 +352,36 @@ def get_artifact(job_id: str, path: str) -> FileResponse:
     if not output_dir:
         raise HTTPException(status_code=404, detail="Job not found")
     return _artifact_file_response(output_dir, path)
+
+
+@app.post("/api/artifacts/{job_id}/{path:path}")
+def save_artifact(job_id: str, path: str, req: SaveArtifactRequest) -> JSONResponse:
+    output_dir = _resolve_output_dir(job_id)
+    if not output_dir:
+        raise HTTPException(status_code=404, detail="Job not found")
+
+    # Only allow overwriting SVG outputs.
+    if not path or not path.lower().endswith(".svg"):
+        raise HTTPException(status_code=400, detail="Only .svg artifacts can be saved")
+
+    candidate = (output_dir / path).resolve()
+    try:
+        candidate.relative_to(output_dir.resolve())
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid path")
+
+    # Basic size guardrail to avoid accidental huge uploads.
+    content_bytes = (req.content or "").encode("utf-8")
+    if len(content_bytes) > 20 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Content too large")
+
+    candidate.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = candidate.with_name(candidate.name + ".tmp")
+    tmp_path.write_bytes(content_bytes)
+    os.replace(tmp_path, candidate)
+
+    rel_path = candidate.relative_to(output_dir).as_posix()
+    return JSONResponse({"ok": True, "artifact": _artifact_payload(job_id, candidate, rel_path)})
 
 
 @app.get("/api/uploads/{filename}")

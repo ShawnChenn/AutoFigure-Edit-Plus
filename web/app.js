@@ -275,6 +275,8 @@
         brand: "AutoFigure-Edit Canvas",
         status_label: "Status:",
         waiting: "Waiting",
+        export_svg: "Export SVG",
+        save_svg: "Save SVG",
         back_config: "Back to Config",
         back_import: "Back to Import",
         back_history: "Back to History",
@@ -583,6 +585,8 @@
         brand: "AutoFigure-Edit 画布",
         status_label: "状态：",
         waiting: "等待中",
+        export_svg: "导出 SVG",
+        save_svg: "保存 SVG",
         back_config: "返回配置页",
         back_import: "返回导入页",
         back_history: "返回历史图片",
@@ -1989,6 +1993,8 @@
     const artifactList = $("artifactList");
     const toggle = $("artifactToggle");
     const logToggle = $("logToggle");
+    const exportSvgBtn = $("exportSvgBtn");
+    const saveSvgBtn = $("saveSvgBtn");
     const backToConfigBtn = $("backToConfigBtn");
     const logPanel = $("logPanel");
     const logBody = $("logBody");
@@ -2024,6 +2030,12 @@
       setText("artifactPanelTitle", t("canvas.artifacts"));
       setText("logPanelTitle", t("canvas.logs"));
       setText("logToggle", t("canvas.logs"));
+      if (exportSvgBtn) {
+        exportSvgBtn.textContent = t("canvas.export_svg");
+      }
+      if (saveSvgBtn) {
+        saveSvgBtn.textContent = t("canvas.save_svg");
+      }
       setText("canvasHistoryBtn", t("history.nav"));
       if (backToConfigBtn) {
         if (source === "history") {
@@ -2057,6 +2069,46 @@
     logToggle.addEventListener("click", () => {
       logPanel.classList.toggle("open");
     });
+
+    if (exportSvgBtn) {
+      exportSvgBtn.addEventListener("click", async () => {
+        const svgText = await readSvgFromEditor(iframe);
+        if (!svgText) {
+          alert(currentLocale === "zh" ? "未检测到可导出的 SVG。" : "No SVG available to export.");
+          return;
+        }
+        downloadTextAsFile(svgText, `autofigure-edit_${jobId}.svg`, "image/svg+xml");
+      });
+    }
+
+    if (saveSvgBtn) {
+      saveSvgBtn.addEventListener("click", async () => {
+        const svgText = await readSvgFromEditor(iframe);
+        if (!svgText) {
+          alert(currentLocale === "zh" ? "未检测到可保存的 SVG。" : "No SVG available to save.");
+          return;
+        }
+
+        const url = `/api/artifacts/${encodeURIComponent(jobId)}/final.svg`;
+        try {
+          const res = await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ content: svgText }),
+          });
+          if (!res.ok) {
+            const message = await safeReadError(res);
+            throw new Error(message || `HTTP ${res.status}`);
+          }
+          alert(currentLocale === "zh" ? "已保存到 outputs/<job>/final.svg" : "Saved to outputs/<job>/final.svg");
+        } catch (err) {
+          alert(
+            (currentLocale === "zh" ? "保存失败：" : "Save failed: ") +
+              (err?.message || String(err))
+          );
+        }
+      });
+    }
     if (backToConfigBtn) {
       backToConfigBtn.addEventListener("click", () => {
         if (source === "history") {
@@ -2278,6 +2330,52 @@
         return true;
       }
       return false;
+    }
+
+    async function readSvgFromEditor(iframeEl) {
+      const win = iframeEl?.contentWindow;
+      if (!win) return null;
+
+      try {
+        if (win.svgEditor && typeof win.svgEditor.getSvgString === "function") {
+          return win.svgEditor.getSvgString();
+        }
+        if (win.svgEditor && win.svgEditor.svgCanvas && typeof win.svgEditor.svgCanvas.getSvgString === "function") {
+          return win.svgEditor.svgCanvas.getSvgString();
+        }
+        if (win.svgCanvas && typeof win.svgCanvas.getSvgString === "function") {
+          return win.svgCanvas.getSvgString();
+        }
+      } catch (_err) {
+        return null;
+      }
+      return null;
+    }
+
+    function downloadTextAsFile(text, filename, mime) {
+      const blob = new Blob([text], { type: mime || "text/plain" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    async function safeReadError(res) {
+      try {
+        const data = await res.json();
+        if (data && typeof data.detail === "string") return data.detail;
+      } catch (_err) {
+        // ignore
+      }
+      try {
+        return await res.text();
+      } catch (_err) {
+        return "";
+      }
     }
   }
 

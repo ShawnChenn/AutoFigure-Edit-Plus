@@ -2489,6 +2489,36 @@
     let pendingSvgText = null;
     let currentJobId = null;
 
+    async function fetchJsonWithTimeout(url, options = {}, timeoutMs = 10000) {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        const response = await fetch(url, { ...options, signal: controller.signal });
+        return response;
+      } finally {
+        clearTimeout(timeoutId);
+      }
+    }
+
+    if (uploadZone && fileInput) {
+      uploadZone.addEventListener("click", () => fileInput.click());
+      uploadZone.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        uploadZone.classList.add("dragover");
+      });
+      uploadZone.addEventListener("dragleave", () => uploadZone.classList.remove("dragover"));
+      uploadZone.addEventListener("drop", (e) => {
+        e.preventDefault();
+        uploadZone.classList.remove("dragover");
+        const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+        if (file) handleSvgUpload(file);
+      });
+      fileInput.addEventListener("change", () => {
+        const file = fileInput.files && fileInput.files[0];
+        if (file) handleSvgUpload(file);
+      });
+    }
+
     function setEditLocale() {
       setText("editBrandTitle", t("edit.brand"));
       setText("editSubtitle", t("edit.subtitle"));
@@ -2507,7 +2537,7 @@
     setEditLocale();
 
     try {
-      const configRes = await fetch("/api/config");
+      const configRes = await fetchJsonWithTimeout("/api/config", {}, 8000);
       if (configRes.ok) {
         const config = await configRes.json();
         svgEditAvailable = Boolean(config.svgEditAvailable);
@@ -2535,7 +2565,7 @@
 
     let svgItems = [];
     try {
-      const res = await fetch("/api/svgs");
+      const res = await fetchJsonWithTimeout("/api/svgs", {}, 8000);
       if (res.ok) {
         const data = await res.json();
         svgItems = Array.isArray(data.items) ? data.items : [];
@@ -2585,25 +2615,6 @@
       }
     }
 
-    if (uploadZone && fileInput) {
-      uploadZone.addEventListener("click", () => fileInput.click());
-      uploadZone.addEventListener("dragover", (e) => {
-        e.preventDefault();
-        uploadZone.classList.add("dragover");
-      });
-      uploadZone.addEventListener("dragleave", () => uploadZone.classList.remove("dragover"));
-      uploadZone.addEventListener("drop", (e) => {
-        e.preventDefault();
-        uploadZone.classList.remove("dragover");
-        const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
-        if (file) handleSvgUpload(file);
-      });
-      fileInput.addEventListener("change", () => {
-        const file = fileInput.files && fileInput.files[0];
-        if (file) handleSvgUpload(file);
-      });
-    }
-
     async function handleSvgUpload(file) {
       if (!file.name.toLowerCase().endsWith(".svg") && !file.name.toLowerCase().endsWith(".svgz")) {
         alert(t("edit.only_svg"));
@@ -2612,20 +2623,22 @@
       const formData = new FormData();
       formData.append("file", file);
       try {
-        const res = await fetch("/api/upload-svg", { method: "POST", body: formData });
+        const res = await fetchJsonWithTimeout("/api/upload-svg", { method: "POST", body: formData }, 15000);
         if (!res.ok) throw new Error("Upload failed");
         const data = await res.json();
         currentJobId = null;
         await loadSvgFromUrl(data.url, null);
       } catch (_err) {
         alert(t("edit.upload_failed"));
+      } finally {
+        fileInput.value = "";
       }
     }
 
     async function loadSvgFromUrl(url, jobId) {
       currentJobId = jobId;
       try {
-        const res = await fetch("/api/svg-content?url=" + encodeURIComponent(url));
+        const res = await fetchJsonWithTimeout("/api/svg-content?url=" + encodeURIComponent(url), {}, 10000);
         if (!res.ok) throw new Error("Load failed");
         const data = await res.json();
         const svgText = data.content || "";

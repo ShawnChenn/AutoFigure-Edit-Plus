@@ -778,6 +778,28 @@
     }
   }
 
+  function getSvgEditorHandle(iframeEl) {
+    const win = iframeEl?.contentWindow;
+    if (!win) return null;
+    if (win.svgEditor && typeof win.svgEditor.loadFromString === "function") {
+      return { type: "editor", editor: win.svgEditor };
+    }
+    if (win.svgCanvas && typeof win.svgCanvas.setSvgString === "function") {
+      return { type: "canvas", canvas: win.svgCanvas };
+    }
+    return null;
+  }
+
+  async function waitForSvgEditor(iframeEl, timeoutMs = 8000) {
+    const started = Date.now();
+    while (Date.now() - started < timeoutMs) {
+      const handle = getSvgEditorHandle(iframeEl);
+      if (handle) return handle;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    return null;
+  }
+
   function normalizeProviderValue(value) {
     return value === "bianxie" ? "custom" : value;
   }
@@ -2212,8 +2234,9 @@
     iframe.addEventListener("load", () => {
       svgReady = true;
       if (pendingSvgText) {
-        tryLoadSvg(pendingSvgText);
+        const svgText = pendingSvgText;
         pendingSvgText = null;
+        tryLoadSvg(svgText);
       }
     });
 
@@ -2365,7 +2388,7 @@
           return;
         }
 
-        const loaded = tryLoadSvg(svgText);
+        const loaded = await tryLoadSvg(svgText);
         if (!loaded) {
           iframe.src = `${svgEditPath}?url=${encodeURIComponent(url)}`;
         }
@@ -2382,21 +2405,23 @@
       setCanvasLocale();
     }
 
-    function tryLoadSvg(svgText) {
-      if (!iframe.contentWindow) {
+    async function tryLoadSvg(svgText) {
+      const handle = await waitForSvgEditor(iframe);
+      if (!handle) return false;
+      if (handle.type === "editor") {
+        try {
+          await handle.editor.loadFromString(svgText);
+          return true;
+        } catch (_err) {
+          return false;
+        }
+      }
+      try {
+        handle.canvas.setSvgString(svgText);
+        return true;
+      } catch (_err) {
         return false;
       }
-
-      const win = iframe.contentWindow;
-      if (win.svgEditor && typeof win.svgEditor.loadFromString === "function") {
-        win.svgEditor.loadFromString(svgText);
-        return true;
-      }
-      if (win.svgCanvas && typeof win.svgCanvas.setSvgString === "function") {
-        win.svgCanvas.setSvgString(svgText);
-        return true;
-      }
-      return false;
     }
 
     async function readSvgFromEditor(iframeEl) {
@@ -2502,8 +2527,9 @@
     iframe.addEventListener("load", () => {
       svgReady = true;
       if (pendingSvgText) {
-        tryEditLoadSvg(pendingSvgText);
+        const svgText = pendingSvgText;
         pendingSvgText = null;
+        tryEditLoadSvg(svgText);
       }
     });
 
@@ -2608,7 +2634,7 @@
           if (!svgReady) {
             pendingSvgText = svgText;
           } else {
-            const loaded = tryEditLoadSvg(svgText);
+            const loaded = await tryEditLoadSvg(svgText);
             if (!loaded) {
               iframe.src = svgEditPath + "?url=" + encodeURIComponent(url);
             }
@@ -2624,18 +2650,23 @@
       }
     }
 
-    function tryEditLoadSvg(svgText) {
-      if (!iframe.contentWindow) return false;
-      const win = iframe.contentWindow;
-      if (win.svgEditor && typeof win.svgEditor.loadFromString === "function") {
-        win.svgEditor.loadFromString(svgText);
-        return true;
+    async function tryEditLoadSvg(svgText) {
+      const handle = await waitForSvgEditor(iframe);
+      if (!handle) return false;
+      if (handle.type === "editor") {
+        try {
+          await handle.editor.loadFromString(svgText);
+          return true;
+        } catch (_err) {
+          return false;
+        }
       }
-      if (win.svgCanvas && typeof win.svgCanvas.setSvgString === "function") {
-        win.svgCanvas.setSvgString(svgText);
+      try {
+        handle.canvas.setSvgString(svgText);
         return true;
+      } catch (_err) {
+        return false;
       }
-      return false;
     }
 
     async function readEditSvg() {

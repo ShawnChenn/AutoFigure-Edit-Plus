@@ -1,5 +1,5 @@
 """
-Paper Method 到 SVG 图标替换完整流程 (Label 模式增强版 + Box合并 + 多Prompt支持)
+Paper Method 到 SVG 图标替换完整流程 (Label 模式增强版 + Box合并 + 多Prompt支持 + Icon搜索)
 
 支持的 API Provider：
 - openrouter: OpenRouter API (https://openrouter.ai/api/v1)
@@ -25,6 +25,12 @@ Box合并功能 (--merge_threshold):
 - 默认阈值0.9，设为0表示不合并
 - 跨prompt检测结果也会自动去重
 
+Icon搜索功能 (--enable_icon_search, --enable_iconfinder):
+- 使用 CLIP + FAISS 进行以图搜图（reverse image search）
+- 自动找到高清 icon 并替换低分辨率的生成 icon
+- 可选启用 Iconfinder API 获得更高质量的 icon
+- 完全向后兼容，失败时自动回退到原始 icon
+
 流程：
 1. 输入 paper method 文本，调用图像模型生成学术风格图片 -> figure.png
 2. SAM3 分割图片，用灰色填充+黑色边框+序号标记 -> samed.png + boxlib.json
@@ -37,34 +43,32 @@ Box合并功能 (--merge_threshold):
      可通过 --optimize_iterations 参数控制迭代次数（0 表示跳过优化）
 4.7. 坐标系对齐：比较 figure.png 与 SVG 尺寸，计算缩放因子
 5. 根据序号匹配，将透明图标替换到 SVG 占位符中 -> final.svg
+   5.5 [可选] Icon 搜索和替换：用高清 icon 替换低分辨率 icon（--enable_icon_search）
 
 使用方法：
+    # 基础使用
+    python autofigure2.py --method_file paper_method.txt --output_dir ./output --provider gemini --api_key "gemini-key"
+
+    # 启用 icon 搜索（CLIP，免费）
+    python autofigure2.py --method_file paper_method.txt --output_dir ./output --enable_icon_search --provider gemini --api_key "gemini-key"
+
+    # 启用 icon 搜索 + Iconfinder API（更高质量）
+    python autofigure2.py --method_file paper_method.txt --output_dir ./output --enable_icon_search --enable_iconfinder --iconfinder_api_key "your_key" --provider gemini --api_key "gemini-key"
+
+    # 禁用 icon 搜索（回退到原始流程）
+    python autofigure2.py --method_file paper_method.txt --output_dir ./output --disable_icon_search --provider gemini --api_key "gemini-key"
+
     # 使用自定义 OpenAI 兼容接口 + label 模式
-    python iou_autofigure.py --method_file paper_method.txt --output_dir ./output --provider custom --base_url "https://your-provider.example/v1" --api_key "your-key"
-
-    # 使用 OpenRouter
-    python iou_autofigure.py --method_file paper_method.txt --output_dir ./output --api_key "sk-or-v1-xxx" --provider openrouter
-
-    # 仅步骤一改用 OpenAI GPT-Image，步骤四仍走原 provider
-    python iou_autofigure.py --method_file paper_method.txt --output_dir ./output --provider gemini --api_key "gemini-key" --image_provider openai --image_api_key "sk-openai-xxx" --image_model gpt-image-2
-
-    # 使用 box 模式（传入坐标）
-    python iou_autofigure.py --method_file paper_method.txt --output_dir ./output --placeholder_mode box
+    python autofigure2.py --method_file paper_method.txt --output_dir ./output --provider custom --base_url "https://your-provider.example/v1" --api_key "your-key"
 
     # 使用多个 SAM3 prompts 检测
-    python iou_autofigure.py --method_file paper_method.txt --output_dir ./output --sam_prompt "icon,diagram,arrow"
+    python autofigure2.py --method_file paper_method.txt --output_dir ./output --sam_prompt "icon,diagram,arrow"
 
     # 跳过步骤 4.6 优化（设置迭代次数为 0）
-    python iou_autofigure.py --method_file paper_method.txt --output_dir ./output --optimize_iterations 0
-
-    # 设置步骤 4.6 优化迭代 3 次
-    python iou_autofigure.py --method_file paper_method.txt --output_dir ./output --optimize_iterations 3
+    python autofigure2.py --method_file paper_method.txt --output_dir ./output --optimize_iterations 0
 
     # 自定义 box 合并阈值（0.8）
-    python iou_autofigure.py --method_file paper_method.txt --output_dir ./output --merge_threshold 0.8
-
-    # 禁用 box 合并
-    python iou_autofigure.py --method_file paper_method.txt --output_dir ./output --merge_threshold 0
+    python autofigure2.py --method_file paper_method.txt --output_dir ./output --merge_threshold 0.8
 """
 
 from __future__ import annotations
@@ -87,6 +91,13 @@ import torch
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 from torchvision import transforms
 from transformers import AutoModelForImageSegmentation
+
+# 可选：Icon 搜索模块
+try:
+    from icon_search import HybridIconSearcher, replace_icons_with_searched
+    HAS_ICON_SEARCH = True
+except ImportError:
+    HAS_ICON_SEARCH = False
 
 
 # ============================================================================
@@ -3203,6 +3214,10 @@ def method_to_svg(
     image_size: str = GEMINI_DEFAULT_IMAGE_SIZE,
     enable_upscale: bool = True,
     input_figure_path: Optional[str] = None,
+    enable_icon_search: bool = False,
+    enable_iconfinder: bool = False,
+    iconfinder_key: str = "",
+    icon_search_top_k: int = 5,
 ) -> dict:
     """
     完整流程：Paper Method → SVG with Icons
@@ -3230,6 +3245,10 @@ def method_to_svg(
         optimize_iterations: 步骤 4.6 优化迭代次数（0 表示跳过优化）
         merge_threshold: Box合并阈值，重叠比例超过此值则合并（0表示不合并，默认0.9）
         enable_upscale: 是否在步骤一后自动等比例放大到 4K 长边
+        enable_icon_search: 启用 icon 搜索（reverse image search）
+        enable_iconfinder: 启用 Iconfinder API（需要 API key）
+        iconfinder_key: Iconfinder API key
+        icon_search_top_k: icon 搜索返回的候选数量
 
     Returns:
         结果字典
@@ -3505,13 +3524,59 @@ def method_to_svg(
             print("警告: 无法提取 SVG 尺寸，使用 1:1 坐标映射")
             scale_factors = (1.0, 1.0)
 
-        replace_icons_in_svg(
-            template_svg_path=str(svg_template_for_replace),
-            icon_infos=icon_infos,
-            output_path=str(final_svg_path),
-            scale_factors=scale_factors,
-            match_by_label=(placeholder_mode == "label"),
-        )
+        # 步骤 5：图标替换（支持网络搜索高清 icon）
+        print("\n" + "=" * 60)
+        print("步骤 5：图标替换到 SVG")
+        print("=" * 60)
+
+        if enable_icon_search and HAS_ICON_SEARCH:
+            print("启用 icon 搜索（reverse image search）...")
+
+            try:
+                # 初始化 icon 搜索器
+                icon_searcher = HybridIconSearcher(
+                    use_clip=True,
+                    use_iconfinder=enable_iconfinder,
+                    iconfinder_key=iconfinder_key
+                )
+
+                # 使用增强的替换函数
+                replace_icons_with_searched(
+                    svg_path=str(svg_template_for_replace),
+                    icon_infos=icon_infos,
+                    icon_searcher=icon_searcher,
+                    output_path=str(final_svg_path),
+                    enable_search=True,
+                    fallback_to_original=True,
+                )
+
+                print(f"✅ Icon 搜索和替换完成")
+
+            except Exception as e:
+                print(f"❌ Icon 搜索失败: {e}")
+                print("回退到原始 icon 替换...")
+
+                # 回退到原始函数
+                replace_icons_in_svg(
+                    template_svg_path=str(svg_template_for_replace),
+                    icon_infos=icon_infos,
+                    output_path=str(final_svg_path),
+                    scale_factors=scale_factors,
+                    match_by_label=(placeholder_mode == "label"),
+                )
+
+        else:
+            # 使用原始的 icon 替换流程
+            if enable_icon_search and not HAS_ICON_SEARCH:
+                print("⚠️ Icon 搜索模块未安装（需要 CLIP + FAISS），使用原始流程")
+
+            replace_icons_in_svg(
+                template_svg_path=str(svg_template_for_replace),
+                icon_infos=icon_infos,
+                output_path=str(final_svg_path),
+                scale_factors=scale_factors,
+                match_by_label=(placeholder_mode == "label"),
+            )
 
     print("\n" + "=" * 60)
     print("流程完成！")
@@ -3686,6 +3751,44 @@ if __name__ == "__main__":
         help="Box合并阈值，重叠比例超过此值则合并（0表示不合并，默认: 0.9）"
     )
 
+    # Icon 搜索参数
+    icon_search_group = parser.add_argument_group("Icon Search Options (advanced)")
+
+    icon_search_group.add_argument(
+        "--enable_icon_search",
+        action="store_true",
+        default=False,
+        help="启用网络 icon 搜索（reverse image search），使用高清版本替换生成的 icon"
+    )
+
+    icon_search_group.add_argument(
+        "--disable_icon_search",
+        action="store_true",
+        default=False,
+        help="禁用 icon 搜索，使用原始流程"
+    )
+
+    icon_search_group.add_argument(
+        "--enable_iconfinder",
+        action="store_true",
+        default=False,
+        help="启用 Iconfinder API（需要 API key，提高搜索质量）"
+    )
+
+    icon_search_group.add_argument(
+        "--iconfinder_api_key",
+        type=str,
+        default="",
+        help="Iconfinder API key（从 https://www.iconfinder.com/api/ 获取，也可通过 ICONFINDER_API_KEY 环境变量设置）"
+    )
+
+    icon_search_group.add_argument(
+        "--icon_search_top_k",
+        type=int,
+        default=5,
+        help="icon 搜索返回的候选数量（默认 5）"
+    )
+
     args = parser.parse_args()
 
     if args.use_reference_image and args.input_figure_path:
@@ -3735,4 +3838,8 @@ if __name__ == "__main__":
         optimize_iterations=args.optimize_iterations,
         merge_threshold=args.merge_threshold,
         input_figure_path=args.input_figure_path,
+        enable_icon_search=args.enable_icon_search and not args.disable_icon_search,
+        enable_iconfinder=args.enable_iconfinder,
+        iconfinder_key=args.iconfinder_api_key or os.getenv("ICONFINDER_API_KEY", ""),
+        icon_search_top_k=args.icon_search_top_k,
     )

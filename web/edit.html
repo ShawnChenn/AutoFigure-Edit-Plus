@@ -18,6 +18,13 @@
           <div class="subtitle" id="editSubtitle">Open and edit existing SVG files.</div>
         </div>
         <div class="topbar-actions">
+          <div class="field-group" style="margin: 0; flex-shrink: 0;">
+            <label class="field-label" id="editUploadLabel" style="margin-bottom: 4px; display: block;">Upload SVG</label>
+            <div class="upload-zone upload-zone--compact" id="editUploadZone" style="margin: 0;">
+              <input id="editFileInput" class="file-input" type="file" accept=".svg,.svgz" />
+              <div class="upload-text" id="editUploadText">Drop or click</div>
+            </div>
+          </div>
           <a class="ghost topbar-link" id="editBackHomeBtn" href="/">Home</a>
           <a class="ghost topbar-link history-action" id="editHistoryBtn" href="/history.html">History</a>
           <button class="ghost" id="editExportBtn" disabled>Export SVG</button>
@@ -30,29 +37,7 @@
       </header>
 
       <main class="edit-layout">
-        <!-- Left sidebar: SVG file picker -->
-        <aside class="edit-sidebar" id="editSidebar">
-          <div class="panel-header" id="editFileListTitle">SVG Files</div>
-
-          <!-- Upload zone -->
-          <div class="field-group">
-            <label class="field-label" id="editUploadLabel">Upload SVG</label>
-            <div class="upload-zone upload-zone--compact" id="editUploadZone">
-              <input id="editFileInput" class="file-input" type="file" accept=".svg,.svgz" />
-              <div class="upload-text" id="editUploadText">Drop SVG here or click</div>
-            </div>
-          </div>
-
-          <!-- SVG list from history -->
-          <div class="field-group">
-            <label class="field-label" id="editHistorySvgLabel">From History</label>
-            <div class="edit-svg-list" id="editSvgList">
-              <div class="edit-loading" id="editLoading">Loading...</div>
-            </div>
-          </div>
-        </aside>
-
-        <!-- Canvas area -->
+        <!-- Canvas area - takes up 90% of the space -->
         <div class="edit-canvas">
           <div class="canvas-shell">
             <iframe
@@ -69,6 +54,17 @@
             </div>
           </div>
         </div>
+
+        <!-- Hidden sidebar for history loading (kept for compatibility) -->
+        <aside class="edit-sidebar" id="editSidebar" style="display: none;">
+          <div class="panel-header" id="editFileListTitle">SVG Files</div>
+          <div class="field-group">
+            <label class="field-label" id="editHistorySvgLabel">From History</label>
+            <div class="edit-svg-list" id="editSvgList">
+              <div class="edit-loading" id="editLoading">Loading...</div>
+            </div>
+          </div>
+        </aside>
       </main>
     </div>
 

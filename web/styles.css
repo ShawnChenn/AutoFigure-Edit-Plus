@@ -1087,6 +1087,27 @@ input[type="checkbox"] {
   padding: 12px 24px;
   flex-shrink: 0;
   border-bottom: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+[data-page="edit"] .topbar-actions {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+[data-page="edit"] .topbar-actions .field-group {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  margin: 0;
+}
+
+[data-page="edit"] .topbar-actions .upload-zone {
+  max-width: 200px;
 }
 
 .edit-layout {
@@ -1218,9 +1239,29 @@ input[type="checkbox"] {
 }
 
 @media (max-width: 768px) {
+  [data-page="edit"] .topbar {
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  [data-page="edit"] .topbar-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  [data-page="edit"] .topbar-actions .field-group {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  [data-page="edit"] .topbar-actions .upload-zone {
+    max-width: 100%;
+  }
+
   .edit-layout {
     flex-direction: column;
   }
+
   .edit-sidebar {
     width: 100%;
     min-width: 0;
@@ -1228,9 +1269,7 @@ input[type="checkbox"] {
     border-right: none;
     border-bottom: 1px solid var(--border, rgba(255,255,255,0.08));
   }
-  [data-page="edit"] .topbar {
-    padding: 10px 16px;
-  }
+
   .edit-canvas {
     padding: 8px;
   }

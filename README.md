@@ -19,6 +19,8 @@
   AutoFigure-Edit is the next version of AutoFigure. It turns paper method sections into fully editable SVG figures and lets you refine them in an embedded SVG editor.
 </p>
 
+> **💡 Quick Tip:** If you already have an academic raster figure (PNG/JPG) that you want to replicate, you can **skip Stage 1 entirely** and upload your reference image to start directly from SAM segmentation and SVG reconstruction. Jump to [Option 0 or 2 below](#%EF%B8%8F-quick-start) and use the **Import Workflow**.
+
 [Quick Start](#-quick-start) • [Web Interface](#-web-interface) • [How It Works](#-how-it-works) • [Configuration](#-configuration) • [Citation](#-citation--license)
 
 [[`Paper`](https://arxiv.org/abs/2603.06674)]
@@ -117,6 +119,10 @@ Optionally, the SVG is iteratively refined by an **LLM optimizer** to better ali
 ---
 
 ## ⚡ Quick Start
+
+**Quick Decision Tree:**
+- **I have a stage-1 figure already** → Use the **Import Workflow** (see "Importing an Existing Stage-1 Figure" in both Docker and Web options below)
+- **I want to generate from method text** → Start with Docker (Option 0) or Web Interface (Option 2)
 
 ### Option 0: Docker Deployment Guide (Recommended)
 
@@ -223,6 +229,27 @@ docker compose down
   - `ROBOFLOW_API_URL=<your_reachable_roboflow_endpoint>`
   - `ROBOFLOW_API_FALLBACK_URLS=<comma_separated_backup_endpoints>`
 
+#### 7) Import Workflow (Skip Stage 1)
+
+If you already have the first-stage raster figure (e.g., from a paper), use the **Import Workflow** to skip image generation and jump directly to SAM segmentation:
+
+**Web UI Import:**
+1. Open `http://localhost:8000`
+2. Click the black **"I already have the stage-1 figure"** button in the top-right corner
+3. Upload your existing academic figure (PNG/JPG)
+4. Configure your provider and models (stages 2–4 settings)
+5. The pipeline will skip generation and continue from SAM segmentation and SVG reconstruction
+
+**CLI Import:**
+```bash
+python autofigure2.py \
+  --input_figure_path ./my_reference_figure.png \
+  --output_dir outputs/import_demo \
+  --provider openai_response \
+  --api_key OPENAI_KEY \
+  --svg_model gpt-5.5
+```
+
 ### Option 1: CLI
 
 ```bash
@@ -238,6 +265,7 @@ pip install -e .
 **Run:**
 
 ```bash
+# Generate from method text
 python autofigure2.py \
   --method_file paper.txt \
   --output_dir outputs/demo \
@@ -245,6 +273,8 @@ python autofigure2.py \
   --base_url https://your-provider.example/v1 \
   --api_key YOUR_KEY
 ```
+
+**Advanced Examples:**
 
 Use OpenAI only for step 1 image generation while keeping SVG reconstruction on the original provider:
 
@@ -267,17 +297,6 @@ python autofigure2.py \
   --output_dir outputs/demo \
   --provider openai_response \
   --api_key OPENAI_KEY
-```
-
-Continue from an existing stage-1 figure and skip image generation:
-
-```bash
-python autofigure2.py \
-  --input_figure_path ./my_stage1_figure.png \
-  --output_dir outputs/import_demo \
-  --provider openai_response \
-  --api_key OPENAI_KEY \
-  --svg_model gpt-5.5
 ```
 
 ### Option 2: Web Interface
@@ -594,19 +613,39 @@ Explore more open-source research tools from ResearAI:
 
 ---
 
-## Q&A
+## ❓ Frequently Asked Questions
 
-The optimal configuration for this project uses `gemini-3.1-flash-image-preview` from Google AI Studio [[https://aistudio.google.com/](https://aistudio.google.com/)] as the image generation model and `gemini-3.1-pro-preview` as the SVG conversion model. Each run costs approximately $0.50, consumes about 30,000 tokens, and takes around 20 minutes. **It is strongly recommended to use the 4K option for optimal performance**, as using 1K or 2K resolutions will result in the final generated SVG being unusually blurry.
+### Optimal Configuration & Cost
 
-[Mainland China Notice] Gemini's Terms of Service do not permit access or usage by users in mainland China. If OpenRouter throws an error, it is often because an account registered in mainland China lacks the necessary permissions to use Gemini. **It is recommended to use an OpenRouter account registered in the United States or Europe and to ensure compliant usage.**
+The optimal configuration for this project uses `gemini-3.1-flash-image-preview` from [Google AI Studio](https://aistudio.google.com/) as the image generation model and `gemini-3.1-pro-preview` as the SVG conversion model. Each run costs approximately **$0.50**, consumes about **30,000 tokens**, and takes around **20 minutes**.
 
-### 使用方式
+**Important:** It is strongly recommended to use the **4K option for optimal performance**. Using 1K or 2K resolutions will result in the final generated SVG being unusually blurry.
 
-1. 重新构建 Docker 镜像：docker compose build
-2. 重启容器：docker compose up -d
-3. 访问 http://localhost:8000/edit.html：
-    - 左侧列表会显示所有历史 job 中的 SVG 文件
-    - 点击即可在 SVG-Edit 中打开编辑
-    - 也可以拖拽/上传本地 SVG 文件
-    - 从历史页面点击 "编辑" 按钮可直接跳转
-4. 编辑完成后可 "导出 SVG" 下载，或 "保存 SVG" 写回 outputs/<job>/final.svg 并且把一开始的video删掉
+### Regional Access Restrictions
+
+Gemini's Terms of Service do not permit access by users in mainland China. If you encounter errors when using OpenRouter:
+
+- It may be due to account restrictions for mainland China-registered accounts
+- **Recommended solution:** Use an OpenRouter account registered in the United States or Europe
+- Ensure compliant usage according to the service terms
+
+### SVG Editing Workflow
+
+The embedded SVG editor (`/edit.html`) provides the following features:
+
+1. **Upload or Import SVG:** Use the left panel to upload local SVG files or select from history
+2. **View History:** Click the left sidebar panel header to browse all historical job outputs
+3. **Edit in Canvas:** The SVG-Edit canvas (center) provides full vector editing capabilities
+4. **Export or Save:** 
+   - **Export SVG** downloads the edited file to your computer
+   - **Save SVG** writes back to `outputs/<job>/final.svg` in the server storage
+
+### Skip Stage 1 Workflow
+
+As mentioned in the Quick Start, if you already have an academic figure you want to replicate:
+
+1. Click **"I already have the stage-1 figure"** on the main page
+2. Upload your reference image (PNG/JPG)
+3. The pipeline will skip image generation and proceed directly to SAM segmentation and SVG reconstruction
+4. Use the same provider/model configuration, only stages 2–4 will run
+

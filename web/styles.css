@@ -1072,16 +1072,35 @@ input[type="checkbox"] {
 }
 
 /* ===== Edit SVG Page ===== */
+
+/* Make the edit page fill the full viewport with no wasted padding */
+[data-page="edit"].page {
+  height: 100vh;
+  min-height: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+[data-page="edit"] .topbar {
+  padding: 12px 24px;
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--line);
+}
+
 .edit-layout {
   display: flex;
   flex: 1;
   gap: 0;
   overflow: hidden;
+  /* take up exactly the remaining space below the topbar */
+  min-height: 0;
 }
 
 .edit-sidebar {
-  width: 280px;
-  min-width: 220px;
+  width: 260px;
+  min-width: 200px;
   background: var(--card-bg, #18181b);
   border-right: 1px solid var(--border, rgba(255,255,255,0.08));
   padding: 16px 12px;
@@ -1163,6 +1182,14 @@ input[type="checkbox"] {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  padding: 12px;
+  min-height: 0;
+}
+
+.edit-canvas .canvas-shell {
+  flex: 1;
+  min-height: 0;
+  height: 90%;
 }
 
 .edit-empty {
@@ -1197,9 +1224,15 @@ input[type="checkbox"] {
   .edit-sidebar {
     width: 100%;
     min-width: 0;
-    max-height: 260px;
+    max-height: 220px;
     border-right: none;
     border-bottom: 1px solid var(--border, rgba(255,255,255,0.08));
+  }
+  [data-page="edit"] .topbar {
+    padding: 10px 16px;
+  }
+  .edit-canvas {
+    padding: 8px;
   }
 }
 

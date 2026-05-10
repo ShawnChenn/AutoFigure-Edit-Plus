@@ -2485,8 +2485,12 @@
 
     let svgEditAvailable = false;
     let svgEditPath = null;
+    // svgReady tracks whether the iframe has fired its load event.
+    // We also check iframe.contentDocument.readyState so we never miss a
+    // load that already fired before the listener was attached.
     let svgReady = false;
     let pendingSvgText = null;
+    let currentSvgUrl = null; // original server URL of the currently loaded SVG
     let currentJobId = null;
 
     async function fetchJsonWithTimeout(url, options = {}, timeoutMs = 10000) {
@@ -2536,44 +2540,33 @@
     onLocaleChange(setEditLocale);
     setEditLocale();
 
-    try {
-      const configRes = await fetchJsonWithTimeout("/api/config", {}, 8000);
-      if (configRes.ok) {
-        const config = await configRes.json();
+    // \u2500\u2500 Step 1: fetch config and SVG list in parallel \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
+    const [configResult, svgsResult] = await Promise.allSettled([
+      fetchJsonWithTimeout("/api/config", {}, 8000),
+      fetchJsonWithTimeout("/api/svgs", {}, 8000),
+    ]);
+
+    if (configResult.status === "fulfilled" && configResult.value.ok) {
+      try {
+        const config = await configResult.value.json();
         svgEditAvailable = Boolean(config.svgEditAvailable);
         svgEditPath = config.svgEditPath || null;
+      } catch (_err) {
+        svgEditAvailable = false;
       }
-    } catch (_err) {
-      svgEditAvailable = false;
     }
-
-    if (svgEditAvailable && svgEditPath) {
-      iframe.src = svgEditPath;
-    } else {
-      fallback.classList.add("active");
-      iframe.style.display = "none";
-    }
-
-    iframe.addEventListener("load", () => {
-      svgReady = true;
-      if (pendingSvgText) {
-        const svgText = pendingSvgText;
-        pendingSvgText = null;
-        tryEditLoadSvg(svgText);
-      }
-    });
 
     let svgItems = [];
-    try {
-      const res = await fetchJsonWithTimeout("/api/svgs", {}, 8000);
-      if (res.ok) {
-        const data = await res.json();
+    if (svgsResult.status === "fulfilled" && svgsResult.value.ok) {
+      try {
+        const data = await svgsResult.value.json();
         svgItems = Array.isArray(data.items) ? data.items : [];
+      } catch (_err) {
+        svgItems = [];
       }
-    } catch (_err) {
-      svgItems = [];
     }
 
+    // \u2500\u2500 Step 2: remove loading indicator and render SVG list \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
     if (loading) loading.remove();
 
     if (svgItems.length === 0) {
@@ -2615,6 +2608,43 @@
       }
     }
 
+    // \u2500\u2500 Step 3: set up the SVG-Edit iframe \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
+    // Attach the load listener BEFORE setting iframe.src so we never miss the
+    // event.  After setting src, also check whether the frame already has a
+    // complete document (handles the browser-cached case).
+    function onIframeReady() {
+      svgReady = true;
+      if (pendingSvgText) {
+        const svgText = pendingSvgText;
+        pendingSvgText = null;
+        tryEditLoadSvg(svgText);
+      }
+    }
+
+    iframe.addEventListener("load", onIframeReady);
+
+    if (svgEditAvailable && svgEditPath) {
+      iframe.src = svgEditPath;
+      // If the iframe was already cached and loaded synchronously, the load
+      // event may have fired before our listener was attached.  Check now.
+      try {
+        if (
+          iframe.contentDocument &&
+          iframe.contentDocument.readyState === "complete" &&
+          !svgReady
+        ) {
+          onIframeReady();
+        }
+      } catch (_err) {
+        // cross-origin access throws \u2014 that means the editor is on a different
+        // origin and we cannot inject SVG text via JS anyway; fall through.
+      }
+    } else {
+      fallback.classList.add("active");
+      iframe.style.display = "none";
+    }
+
+    // \u2500\u2500 Helper: flush any queued SVG once the editor is ready \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
     async function handleSvgUpload(file) {
       if (!file.name.toLowerCase().endsWith(".svg") && !file.name.toLowerCase().endsWith(".svgz")) {
         alert(t("edit.only_svg"));
@@ -2637,6 +2667,7 @@
 
     async function loadSvgFromUrl(url, jobId) {
       currentJobId = jobId;
+      currentSvgUrl = url;
       try {
         const res = await fetchJsonWithTimeout("/api/svg-content?url=" + encodeURIComponent(url), {}, 10000);
         if (!res.ok) throw new Error("Load failed");
@@ -2645,11 +2676,17 @@
 
         if (svgEditAvailable) {
           if (!svgReady) {
+            // Editor iframe not ready yet \u2014 queue the text; onIframeReady()
+            // will flush it once the frame finishes loading.
             pendingSvgText = svgText;
           } else {
             const loaded = await tryEditLoadSvg(svgText);
             if (!loaded) {
-              iframe.src = svgEditPath + "?url=" + encodeURIComponent(url);
+              // JS injection failed (e.g. SVG-Edit didn't expose its API).
+              // Fall back to reloading the iframe with the SVG url parameter.
+              // Use an absolute URL so SVG-Edit can fetch it cross-origin.
+              const absoluteSvgUrl = new URL(url, window.location.href).href;
+              iframe.src = svgEditPath + "?url=" + encodeURIComponent(absoluteSvgUrl);
             }
           }
         } else {
@@ -2665,7 +2702,11 @@
 
     async function tryEditLoadSvg(svgText) {
       const handle = await waitForSvgEditor(iframe);
-      if (!handle) return false;
+      if (!handle) {
+        // waitForSvgEditor timed out \u2014 the editor never exposed its API.
+        // Return false so the caller can fall back to the ?url= approach.
+        return false;
+      }
       if (handle.type === "editor") {
         try {
           await handle.editor.loadFromString(svgText);
@@ -2683,21 +2724,26 @@
     }
 
     async function readEditSvg() {
+      // First try to read from the editor API.
       const win = iframe && iframe.contentWindow;
-      if (!win) return null;
-      try {
-        if (win.svgEditor && typeof win.svgEditor.getSvgString === "function") {
-          return win.svgEditor.getSvgString();
+      if (win) {
+        try {
+          if (win.svgEditor && typeof win.svgEditor.getSvgString === "function") {
+            return win.svgEditor.getSvgString();
+          }
+          if (win.svgEditor && win.svgEditor.svgCanvas && typeof win.svgEditor.svgCanvas.getSvgString === "function") {
+            return win.svgEditor.svgCanvas.getSvgString();
+          }
+          if (win.svgCanvas && typeof win.svgCanvas.getSvgString === "function") {
+            return win.svgCanvas.getSvgString();
+          }
+        } catch (_err) {
+          // cross-origin or API not available \u2014 fall through
         }
-        if (win.svgEditor && win.svgEditor.svgCanvas && typeof win.svgEditor.svgCanvas.getSvgString === "function") {
-          return win.svgEditor.svgCanvas.getSvgString();
-        }
-        if (win.svgCanvas && typeof win.svgCanvas.getSvgString === "function") {
-          return win.svgCanvas.getSvgString();
-        }
-      } catch (_err) {
-        return null;
       }
+      // Fallback: if we stored the original SVG text (e.g. for uploaded files
+      // where the editor API is unavailable), offer that instead.
+      if (pendingSvgText) return pendingSvgText;
       return null;
     }
 

@@ -1,15 +1,17 @@
 """
 Icon 搜索和替换模块 - 使用以图搜图技术 (Reverse Image Search)
 
-支持两种策略：
+支持三种策略：
 1. CLIP 嵌入 + FAISS 向量搜索（本地，快速，免费）
 2. Iconfinder API（高质量 SVG 库，需要 API key）
+3. Iconify API（200,000+ 开源 icon，完全免费，最全面）
 
 流程：
 1. 从裁切的 icon 图片生成 CLIP 嵌入
 2. 使用 FAISS 向量搜索找到相似的高清 icon
-3. 下载 SVG 格式的 icon
-4. 替换 final.svg 中的低清 icon
+3. 从 Iconify 获取最全面的开源 icon 选择
+4. 下载 SVG 格式的 icon
+5. 替换 final.svg 中的低清 icon
 """
 
 import io
@@ -319,10 +321,169 @@ class IconfinderSearcher(IconSearcher):
             return []
 
 
+class IconifySearcher(IconSearcher):
+    """Iconify API 搜索器 - 200,000+ 开源 icon，完全免费"""
+
+    def __init__(self):
+        """
+        初始化 Iconify 搜索器
+
+        Iconify 提供 200,000+ 开源 icon，无需 API key，完全免费
+        API 文档: https://api.iconify.design
+        """
+        self.name = "iconify"
+        self.base_url = "https://api.iconify.design"
+        self.collections_url = "https://api.iconify.design/collections"
+        logger.info("Iconify 搜索器已初始化（200,000+ 开源 icon）")
+
+    def _normalize_query(self, label: str) -> str:
+        """规范化查询字符串"""
+        # 移除特殊字符，保留字母数字和空格
+        import re
+        normalized = re.sub(r'[^a-zA-Z0-9\s]', ' ', label)
+        # 移除多余空格
+        normalized = ' '.join(normalized.split())
+        return normalized.lower()
+
+    def search(self, icon_image: Image.Image, label: str = "", top_k: int = 5) -> List[Dict[str, Any]]:
+        """
+        使用 Iconify API 搜索 icon
+
+        Iconify 提供关键词搜索，无需提供图像，完全基于文本
+        """
+        if not label:
+            logger.warning("未提供 icon 描述，无法搜索")
+            return []
+
+        try:
+            # 规范化查询
+            query = self._normalize_query(label)
+
+            # Iconify 搜索 - 获取所有匹配的 icon
+            # 使用关键词搜索
+            results = []
+
+            # 首先尝试直接搜索
+            search_results = self._search_collections(query, top_k)
+
+            if search_results:
+                logger.info(f"Iconify 搜索完成，找到 {len(search_results)} 个 icon")
+                return search_results
+
+            # 如果没有结果，尝试简化查询（取第一个单词）
+            if ' ' in query:
+                simple_query = query.split()[0]
+                search_results = self._search_collections(simple_query, top_k)
+                if search_results:
+                    logger.info(f"Iconify 简化查询完成，找到 {len(search_results)} 个 icon")
+                    return search_results
+
+            logger.warning(f"Iconify 未找到 '{label}' 的 icon")
+            return []
+
+        except Exception as e:
+            logger.error(f"Iconify 搜索失败: {e}")
+            return []
+
+    def _search_collections(self, query: str, top_k: int) -> List[Dict[str, Any]]:
+        """在 Iconify 集合中搜索 icon"""
+        results = []
+
+        try:
+            # 这里我们构造可能的 icon 名称
+            # Iconify 的 icon 名称通常是 collection:name 的格式
+            # 常见的集合包括: mdi (Material Design Icons), fa (Font Awesome) 等
+
+            common_collections = [
+                'mdi',          # Material Design Icons
+                'fa',           # Font Awesome
+                'tabler',       # Tabler Icons
+                'material-symbols',  # Google Material Symbols
+                'carbon',       # IBM Carbon Icons
+                'ri',           # Remix Icon
+                'bi',           # Bootstrap Icons
+                'eva',          # Eva Icons
+                'ant-design',   # Ant Design Icons
+                'bx',           # Boxicons
+            ]
+
+            icon_keywords = [
+                query,
+                f"{query}s",           # 复数
+                f"{query}-outline",    # 轮廓版本
+                f"{query}-fill",       # 填充版本
+            ]
+
+            for collection in common_collections:
+                for keyword in icon_keywords:
+                    # 尝试直接获取 icon
+                    icon_name = f"{collection}:{keyword}"
+
+                    # 获取 icon SVG
+                    svg_url = f"{self.base_url}/{icon_name}.svg"
+
+                    try:
+                        # 检查 icon 是否存在
+                        response = requests.head(svg_url, timeout=5)
+                        if response.status_code == 200:
+                            results.append({
+                                "url": svg_url,
+                                "svg_url": svg_url,
+                                "format": "svg",
+                                "size": "256x256",
+                                "confidence": 0.75,  # Iconify 搜索的置信度
+                                "source": "iconify",
+                                "license": "open-source",
+                                "icon_id": icon_name,
+                                "collection": collection,
+                            })
+
+                            if len(results) >= top_k:
+                                return results
+                    except:
+                        continue
+
+            return results
+
+        except Exception as e:
+            logger.error(f"Iconify 集合搜索失败: {e}")
+            return []
+
+    def get_random_icons(self, count: int = 10) -> List[Dict[str, Any]]:
+        """获取随机 icon（用于演示）"""
+        results = []
+
+        common_icons = [
+            'mdi:home', 'mdi:account', 'mdi:search', 'mdi:heart', 'mdi:star',
+            'mdi:download', 'mdi:upload', 'mdi:delete', 'mdi:edit', 'mdi:refresh',
+            'mdi:settings', 'mdi:menu', 'mdi:close', 'mdi:check', 'mdi:alert',
+            'fa:home', 'fa:user', 'fa:heart', 'fa:star', 'fa:download',
+            'tabler:home', 'tabler:user', 'tabler:heart', 'tabler:download',
+            'carbon:home', 'carbon:user', 'carbon:download', 'carbon:delete',
+        ]
+
+        import random
+        selected = random.sample(common_icons, min(count, len(common_icons)))
+
+        for icon_name in selected:
+            results.append({
+                "url": f"{self.base_url}/{icon_name}.svg",
+                "svg_url": f"{self.base_url}/{icon_name}.svg",
+                "format": "svg",
+                "size": "256x256",
+                "confidence": 0.7,
+                "source": "iconify",
+                "license": "open-source",
+                "icon_id": icon_name,
+            })
+
+        return results
+
+
 class HybridIconSearcher:
     """混合搜索器 - 结合多个搜索源"""
 
-    def __init__(self, use_clip: bool = True, use_iconfinder: bool = False, iconfinder_key: str = ""):
+    def __init__(self, use_clip: bool = True, use_iconfinder: bool = False, iconfinder_key: str = "", use_iconify: bool = True):
         """
         初始化混合搜索器
 
@@ -330,6 +491,7 @@ class HybridIconSearcher:
             use_clip: 是否使用 CLIP 搜索
             use_iconfinder: 是否使用 Iconfinder API
             iconfinder_key: Iconfinder API key
+            use_iconify: 是否使用 Iconify API（推荐，200,000+ 开源 icon）
         """
         self.searchers: List[IconSearcher] = []
 
@@ -343,6 +505,13 @@ class HybridIconSearcher:
         if use_iconfinder:
             self.searchers.append(IconfinderSearcher(iconfinder_key))
             logger.info("Iconfinder 搜索器已启用")
+
+        if use_iconify:
+            try:
+                self.searchers.append(IconifySearcher())
+                logger.info("Iconify 搜索器已启用（推荐）")
+            except Exception as e:
+                logger.warning(f"Iconify 搜索器初始化失败: {e}")
 
         if not self.searchers:
             logger.warning("没有可用的搜索器，icon 搜索功能不可用")

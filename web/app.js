@@ -2452,10 +2452,17 @@
 
     async function tryLoadSvg(svgText) {
       const handle = await waitForSvgEditor(iframe);
-      if (!handle) return false;
+      if (!handle) {
+        console.error("tryLoadSvg: SVG-Edit not ready");
+        return false;
+      }
 
       const svgCanvas = getSvgCanvas(iframe, handle);
       if (!svgCanvas || typeof svgCanvas.setSvgString !== "function") {
+        console.error("tryLoadSvg: svgCanvas or setSvgString not available", {
+          svgCanvas_exists: !!svgCanvas,
+          setSvgString_type: typeof svgCanvas?.setSvgString,
+        });
         return false;
       }
 
@@ -2464,6 +2471,7 @@
           await handle.editor.loadFromString(svgText);
           return true;
         } catch (_err) {
+          console.error("tryLoadSvg: editor.loadFromString failed:", _err);
           return false;
         }
       }
@@ -2472,6 +2480,7 @@
         svgCanvas.setSvgString(svgText);
         return true;
       } catch (_err) {
+        console.error("tryLoadSvg: svgCanvas.setSvgString failed:", _err);
         return false;
       }
     }
@@ -2601,8 +2610,9 @@
         return;
       }
 
-      const handle = await waitForSvgEditor(iframe, 8000);
+      const handle = await waitForSvgEditor(iframe, 12000);
       if (!handle) {
+        console.error("SVG-Edit not ready for PNG insertion");
         alert(t("edit.editor_not_ready"));
         return;
       }
@@ -2624,7 +2634,19 @@
       const win = iframe && iframe.contentWindow;
       const svgCanvas = getSvgCanvas(iframe, handle);
 
-      if (!svgCanvas || typeof svgCanvas.addSvgElementFromJson !== "function") {
+      if (!svgCanvas) {
+        console.error("svgCanvas not found for PNG insertion. Details:", {
+          handle_type: handle?.type,
+          win_exists: !!win,
+          svgEditor: !!win?.svgEditor,
+          svgCanvas_direct: !!win?.svgCanvas,
+        });
+        alert(t("edit.insert_png_failed"));
+        return;
+      }
+
+      if (typeof svgCanvas.addSvgElementFromJson !== "function") {
+        console.error("addSvgElementFromJson is not a function for PNG insertion");
         alert(t("edit.insert_png_failed"));
         return;
       }
@@ -2692,8 +2714,9 @@
         return;
       }
 
-      const handle = await waitForSvgEditor(iframe, 8000);
+      const handle = await waitForSvgEditor(iframe, 12000);
       if (!handle) {
+        console.error("SVG-Edit not ready: waitForSvgEditor timed out or returned null");
         alert(t("edit.editor_not_ready"));
         return;
       }
@@ -2702,6 +2725,7 @@
       try {
         svgText = await file.text();
       } catch (_err) {
+        console.error("Failed to read SVG file:", _err);
         alert(t("edit.insert_svg_icon_failed"));
         return;
       }
@@ -2710,6 +2734,7 @@
       try {
         parsed = new DOMParser().parseFromString(svgText, "image/svg+xml");
       } catch (_err) {
+        console.error("Failed to parse SVG:", _err);
         alert(t("edit.insert_svg_icon_failed"));
         return;
       }
@@ -2717,6 +2742,7 @@
       const parseError = parsed.querySelector("parsererror");
       const sourceSvg = parsed && parsed.documentElement;
       if (parseError || !sourceSvg || sourceSvg.tagName.toLowerCase() !== "svg") {
+        console.error("SVG parsing error or not SVG element:", { parseError: !!parseError, sourceSvg: !!sourceSvg });
         alert(t("edit.insert_svg_icon_failed"));
         return;
       }
@@ -2733,7 +2759,22 @@
       const win = iframe && iframe.contentWindow;
       const svgCanvas = getSvgCanvas(iframe, handle);
 
-      if (!svgCanvas || typeof svgCanvas.addSvgElementFromJson !== "function") {
+      if (!svgCanvas) {
+        console.error("svgCanvas not found. Details:", {
+          handle_type: handle?.type,
+          win_exists: !!win,
+          svgEditor: !!win?.svgEditor,
+          svgCanvas_direct: !!win?.svgCanvas,
+        });
+        alert(t("edit.insert_svg_icon_failed"));
+        return;
+      }
+
+      if (typeof svgCanvas.addSvgElementFromJson !== "function") {
+        console.error("addSvgElementFromJson is not a function:", {
+          addSvgElementFromJson: typeof svgCanvas.addSvgElementFromJson,
+          svgCanvas_methods: Object.getOwnPropertyNames(svgCanvas).slice(0, 10),
+        });
         alert(t("edit.insert_svg_icon_failed"));
         return;
       }
@@ -2982,26 +3023,39 @@
     }
 
     async function tryEditLoadSvg(svgText) {
-      const handle = await waitForSvgEditor(iframe);
+      const handle = await waitForSvgEditor(iframe, 12000);
       if (!handle) {
         // waitForSvgEditor timed out \u2014 the editor never exposed its API.
         // Return false so the caller can fall back to the ?url= approach.
+        console.error("tryEditLoadSvg: SVG-Edit not ready after 12s timeout");
         return false;
       }
       if (handle.type === "editor") {
         try {
-          await handle.editor.loadFromString(svgText);
-          return true;
+          if (typeof handle.editor.loadFromString === "function") {
+            await handle.editor.loadFromString(svgText);
+            return true;
+          }
         } catch (_err) {
+          console.error("tryEditLoadSvg: editor.loadFromString failed:", _err);
           return false;
         }
       }
-      try {
-        handle.canvas.setSvgString(svgText);
-        return true;
-      } catch (_err) {
-        return false;
+
+      // Try using getSvgCanvas for better compatibility
+      const svgCanvas = getSvgCanvas(iframe, handle);
+      if (svgCanvas && typeof svgCanvas.setSvgString === "function") {
+        try {
+          svgCanvas.setSvgString(svgText);
+          return true;
+        } catch (_err) {
+          console.error("tryEditLoadSvg: svgCanvas.setSvgString failed:", _err);
+          return false;
+        }
       }
+
+      console.error("tryEditLoadSvg: No suitable method found to load SVG");
+      return false;
     }
 
     async function readEditSvg() {

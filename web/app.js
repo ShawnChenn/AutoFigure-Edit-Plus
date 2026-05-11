@@ -308,6 +308,8 @@
         file_list_title: "SVG Files",
         upload_label: "Upload SVG",
         upload_text: "Drop SVG here or click",
+        insert_png: "Insert PNG",
+        insert_svg_icon: "Insert SVG Icon",
         history_svg_label: "From History",
         export_svg: "Export SVG",
         save_svg: "Save SVG",
@@ -318,6 +320,11 @@
         fallback_body: 'Drop an SVG-Edit build into <code>web/vendor/svg-edit/</code> (editor/index.html) to enable editing.',
         upload_success: "SVG uploaded: {name}",
         upload_failed: "Upload failed",
+        only_png: "Only PNG files are supported.",
+        only_svg_icon: "Only SVG files are supported for icon insertion.",
+        editor_not_ready: "SVG editor is not ready yet.",
+        insert_png_failed: "Failed to insert PNG into canvas.",
+        insert_svg_icon_failed: "Failed to insert SVG icon into canvas.",
         load_failed: "Failed to load SVG content",
         only_svg: "Only SVG files are supported.",
         save_success: "Saved to outputs/{job_id}/final.svg",
@@ -644,6 +651,8 @@
         file_list_title: "SVG 文件",
         upload_label: "上传 SVG",
         upload_text: "拖拽 SVG 到此处或点击上传",
+        insert_png: "插入 PNG",
+        insert_svg_icon: "插入 SVG 图标",
         history_svg_label: "历史记录",
         export_svg: "导出 SVG",
         save_svg: "保存 SVG",
@@ -654,6 +663,11 @@
         fallback_body: '将 SVG-Edit 构建放入 <code>web/vendor/svg-edit/</code>（editor/index.html）以启用编辑功能。',
         upload_success: "SVG 已上传：{name}",
         upload_failed: "上传失败",
+        only_png: "仅支持 PNG 文件。",
+        only_svg_icon: "插入图标仅支持 SVG 文件。",
+        editor_not_ready: "SVG 编辑器尚未就绪。",
+        insert_png_failed: "插入 PNG 到画布失败。",
+        insert_svg_icon_failed: "插入 SVG 图标到画布失败。",
         load_failed: "加载 SVG 内容失败",
         only_svg: "仅支持 SVG 文件。",
         save_success: "已保存到 outputs/{job_id}/final.svg",
@@ -2477,6 +2491,10 @@
     const loading = $("editLoading");
     const uploadZone = $("editUploadZone");
     const fileInput = $("editFileInput");
+    const pngInput = $("editPngInput");
+    const insertPngBtn = $("editInsertPngBtn");
+    const svgIconInput = $("editSvgIconInput");
+    const insertSvgIconBtn = $("editInsertSvgIconBtn");
     const exportBtn = $("editExportBtn");
     const saveBtn = $("editSaveBtn");
     const iframe = $("editSvgEditorFrame");
@@ -2529,12 +2547,241 @@
       setText("editFileListTitle", t("edit.file_list_title"));
       setText("editUploadLabel", t("edit.upload_label"));
       setText("editUploadText", t("edit.upload_text"));
+      if (insertPngBtn) insertPngBtn.textContent = t("edit.insert_png");
+      if (insertSvgIconBtn) insertSvgIconBtn.textContent = t("edit.insert_svg_icon");
       setText("editHistorySvgLabel", t("edit.history_svg_label"));
       setText("editFallbackTitle", t("edit.fallback_title"));
       setHTML("editFallbackBody", t("edit.fallback_body"));
       setText("editHistoryBtn", t("history.nav"));
       if (exportBtn) exportBtn.textContent = t("edit.export_svg");
       if (saveBtn) saveBtn.textContent = t("edit.save_svg");
+    }
+
+    async function insertPngIntoEditor(file) {
+      if (!file || file.type !== "image/png") {
+        alert(t("edit.only_png"));
+        return;
+      }
+
+      const handle = await waitForSvgEditor(iframe, 8000);
+      if (!handle) {
+        alert(t("edit.editor_not_ready"));
+        return;
+      }
+
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ""));
+        reader.onerror = () => reject(new Error("file_read_failed"));
+        reader.readAsDataURL(file);
+      });
+
+      const img = await new Promise((resolve, reject) => {
+        const image = new Image();
+        image.onload = () => resolve(image);
+        image.onerror = () => reject(new Error("image_decode_failed"));
+        image.src = dataUrl;
+      });
+
+      const win = iframe && iframe.contentWindow;
+      const svgCanvas =
+        (win && win.svgEditor && win.svgEditor.svgCanvas) ||
+        (win && win.svgCanvas) ||
+        (handle.type === "canvas" ? handle.canvas : null);
+
+      if (!svgCanvas || typeof svgCanvas.addSvgElementFromJson !== "function") {
+        alert(t("edit.insert_png_failed"));
+        return;
+      }
+
+      try {
+        const resolution = typeof svgCanvas.getResolution === "function"
+          ? svgCanvas.getResolution()
+          : { w: 1200, h: 800 };
+        const canvasWidth = Number(resolution && resolution.w) || 1200;
+        const canvasHeight = Number(resolution && resolution.h) || 800;
+        const maxWidth = canvasWidth * 0.4;
+        const maxHeight = canvasHeight * 0.4;
+        const scale = Math.min(maxWidth / img.naturalWidth, maxHeight / img.naturalHeight, 1);
+        const width = Math.max(1, Math.round(img.naturalWidth * scale));
+        const height = Math.max(1, Math.round(img.naturalHeight * scale));
+        const x = Math.max(0, Math.round((canvasWidth - width) / 2));
+        const y = Math.max(0, Math.round((canvasHeight - height) / 2));
+
+        const element = svgCanvas.addSvgElementFromJson({
+          element: "image",
+          attr: {
+            x,
+            y,
+            width,
+            height,
+            id: svgCanvas.getNextId ? svgCanvas.getNextId() : undefined,
+            style: "pointer-events:inherit",
+          },
+        });
+
+        if (!element) {
+          alert(t("edit.insert_png_failed"));
+          return;
+        }
+
+        if (typeof element.setAttributeNS === "function") {
+          element.setAttributeNS("http://www.w3.org/1999/xlink", "href", dataUrl);
+        } else {
+          element.setAttribute("href", dataUrl);
+        }
+
+        if (typeof svgCanvas.clearSelection === "function") {
+          svgCanvas.clearSelection();
+        }
+        if (typeof svgCanvas.addToSelection === "function") {
+          svgCanvas.addToSelection([element], true);
+        }
+        if (typeof svgCanvas.call === "function") {
+          svgCanvas.call("changed", [element]);
+        }
+
+        if (exportBtn) exportBtn.disabled = false;
+        if (saveBtn) saveBtn.disabled = false;
+      } catch (_err) {
+        alert(t("edit.insert_png_failed"));
+      }
+    }
+
+    async function insertSvgIconIntoEditor(file) {
+      const lowerName = (file && file.name ? file.name : "").toLowerCase();
+      const isSvgType = file && (file.type === "image/svg+xml" || lowerName.endsWith(".svg"));
+      if (!file || !isSvgType) {
+        alert(t("edit.only_svg_icon"));
+        return;
+      }
+
+      const handle = await waitForSvgEditor(iframe, 8000);
+      if (!handle) {
+        alert(t("edit.editor_not_ready"));
+        return;
+      }
+
+      let svgText = "";
+      try {
+        svgText = await file.text();
+      } catch (_err) {
+        alert(t("edit.insert_svg_icon_failed"));
+        return;
+      }
+
+      let parsed;
+      try {
+        parsed = new DOMParser().parseFromString(svgText, "image/svg+xml");
+      } catch (_err) {
+        alert(t("edit.insert_svg_icon_failed"));
+        return;
+      }
+
+      const parseError = parsed.querySelector("parsererror");
+      const sourceSvg = parsed && parsed.documentElement;
+      if (parseError || !sourceSvg || sourceSvg.tagName.toLowerCase() !== "svg") {
+        alert(t("edit.insert_svg_icon_failed"));
+        return;
+      }
+
+      const sourceNode = sourceSvg.cloneNode(true);
+      const rawViewBox = sourceNode.getAttribute("viewBox") || "";
+      const viewNums = rawViewBox.trim().split(/\s+/).map((v) => Number(v));
+      const hasViewBox = viewNums.length === 4 && viewNums.every((v) => Number.isFinite(v));
+      const sourceW = Number(sourceNode.getAttribute("width"));
+      const sourceH = Number(sourceNode.getAttribute("height"));
+      const naturalWidth = hasViewBox ? Math.abs(viewNums[2]) : (Number.isFinite(sourceW) && sourceW > 0 ? sourceW : 24);
+      const naturalHeight = hasViewBox ? Math.abs(viewNums[3]) : (Number.isFinite(sourceH) && sourceH > 0 ? sourceH : 24);
+
+      const win = iframe && iframe.contentWindow;
+      const svgCanvas =
+        (win && win.svgEditor && win.svgEditor.svgCanvas) ||
+        (win && win.svgCanvas) ||
+        (handle.type === "canvas" ? handle.canvas : null);
+
+      if (!svgCanvas || typeof svgCanvas.addSvgElementFromJson !== "function") {
+        alert(t("edit.insert_svg_icon_failed"));
+        return;
+      }
+
+      try {
+        const resolution = typeof svgCanvas.getResolution === "function"
+          ? svgCanvas.getResolution()
+          : { w: 1200, h: 800 };
+        const canvasWidth = Number(resolution && resolution.w) || 1200;
+        const canvasHeight = Number(resolution && resolution.h) || 800;
+        const maxWidth = canvasWidth * 0.25;
+        const maxHeight = canvasHeight * 0.25;
+        const scale = Math.min(maxWidth / naturalWidth, maxHeight / naturalHeight, 1);
+        const width = Math.max(1, Math.round(naturalWidth * scale));
+        const height = Math.max(1, Math.round(naturalHeight * scale));
+        const x = Math.max(0, Math.round((canvasWidth - width) / 2));
+        const y = Math.max(0, Math.round((canvasHeight - height) / 2));
+
+        const iconGroup = svgCanvas.addSvgElementFromJson({
+          element: "g",
+          attr: {
+            id: svgCanvas.getNextId ? svgCanvas.getNextId() : undefined,
+          },
+        });
+        if (!iconGroup) {
+          alert(t("edit.insert_svg_icon_failed"));
+          return;
+        }
+
+        const insertedSvg = svgCanvas.addSvgElementFromJson({
+          element: "svg",
+          attr: {
+            x,
+            y,
+            width,
+            height,
+            overflow: "visible",
+            id: svgCanvas.getNextId ? svgCanvas.getNextId() : undefined,
+          },
+        });
+        if (!insertedSvg) {
+          iconGroup.remove();
+          alert(t("edit.insert_svg_icon_failed"));
+          return;
+        }
+
+        if (hasViewBox) {
+          insertedSvg.setAttribute("viewBox", viewNums.join(" "));
+        } else {
+          insertedSvg.setAttribute("viewBox", `0 0 ${naturalWidth} ${naturalHeight}`);
+        }
+        insertedSvg.setAttribute("preserveAspectRatio", "xMidYMid meet");
+
+        // Remove outer sizing attributes so inner content follows the inserted wrapper size.
+        sourceNode.removeAttribute("x");
+        sourceNode.removeAttribute("y");
+        sourceNode.removeAttribute("width");
+        sourceNode.removeAttribute("height");
+        sourceNode.removeAttribute("id");
+
+        while (sourceNode.firstChild) {
+          insertedSvg.appendChild(sourceNode.firstChild);
+        }
+
+        iconGroup.appendChild(insertedSvg);
+
+        if (typeof svgCanvas.clearSelection === "function") {
+          svgCanvas.clearSelection();
+        }
+        if (typeof svgCanvas.addToSelection === "function") {
+          svgCanvas.addToSelection([iconGroup], true);
+        }
+        if (typeof svgCanvas.call === "function") {
+          svgCanvas.call("changed", [iconGroup]);
+        }
+
+        if (exportBtn) exportBtn.disabled = false;
+        if (saveBtn) saveBtn.disabled = false;
+      } catch (_err) {
+        alert(t("edit.insert_svg_icon_failed"));
+      }
     }
 
     onLocaleChange(setEditLocale);
@@ -2789,6 +3036,30 @@
         } catch (err) {
           alert(t("edit.save_failed") + ": " + (err && err.message || String(err)));
         }
+      });
+    }
+
+    if (insertPngBtn && pngInput) {
+      insertPngBtn.disabled = !svgEditAvailable;
+      insertPngBtn.addEventListener("click", () => pngInput.click());
+      pngInput.addEventListener("change", async () => {
+        const file = pngInput.files && pngInput.files[0];
+        if (file) {
+          await insertPngIntoEditor(file);
+        }
+        pngInput.value = "";
+      });
+    }
+
+    if (insertSvgIconBtn && svgIconInput) {
+      insertSvgIconBtn.disabled = !svgEditAvailable;
+      insertSvgIconBtn.addEventListener("click", () => svgIconInput.click());
+      svgIconInput.addEventListener("change", async () => {
+        const file = svgIconInput.files && svgIconInput.files[0];
+        if (file) {
+          await insertSvgIconIntoEditor(file);
+        }
+        svgIconInput.value = "";
       });
     }
 

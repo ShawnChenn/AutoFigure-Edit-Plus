@@ -801,14 +801,45 @@
     if (win.svgCanvas && typeof win.svgCanvas.setSvgString === "function") {
       return { type: "canvas", canvas: win.svgCanvas };
     }
+    // Also check for nested structures that some versions might use
+    if (win.svgEditor && win.svgEditor.svgCanvas) {
+      return { type: "canvas", canvas: win.svgEditor.svgCanvas };
+    }
     return null;
   }
 
-  async function waitForSvgEditor(iframeEl, timeoutMs = 8000) {
+  function getSvgCanvas(iframeEl, handle) {
+    const win = iframeEl?.contentWindow;
+    if (!win) return null;
+
+    // Try multiple ways to access svgCanvas
+    if (handle && handle.type === "canvas" && handle.canvas) {
+      return handle.canvas;
+    }
+    if (win.svgEditor && win.svgEditor.svgCanvas) {
+      return win.svgEditor.svgCanvas;
+    }
+    if (win.svgCanvas) {
+      return win.svgCanvas;
+    }
+    if (handle && handle.type === "editor" && handle.editor && handle.editor.svgCanvas) {
+      return handle.editor.svgCanvas;
+    }
+    return null;
+  }
+
+  async function waitForSvgEditor(iframeEl, timeoutMs = 12000) {
     const started = Date.now();
     while (Date.now() - started < timeoutMs) {
       const handle = getSvgEditorHandle(iframeEl);
       if (handle) return handle;
+
+      // Check if iframe is still valid
+      if (!iframeEl?.contentWindow) {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        continue;
+      }
+
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
     return null;
@@ -2422,7 +2453,13 @@
     async function tryLoadSvg(svgText) {
       const handle = await waitForSvgEditor(iframe);
       if (!handle) return false;
-      if (handle.type === "editor") {
+
+      const svgCanvas = getSvgCanvas(iframe, handle);
+      if (!svgCanvas || typeof svgCanvas.setSvgString !== "function") {
+        return false;
+      }
+
+      if (handle.type === "editor" && handle.editor && typeof handle.editor.loadFromString === "function") {
         try {
           await handle.editor.loadFromString(svgText);
           return true;
@@ -2430,8 +2467,9 @@
           return false;
         }
       }
+
       try {
-        handle.canvas.setSvgString(svgText);
+        svgCanvas.setSvgString(svgText);
         return true;
       } catch (_err) {
         return false;
@@ -2584,10 +2622,7 @@
       });
 
       const win = iframe && iframe.contentWindow;
-      const svgCanvas =
-        (win && win.svgEditor && win.svgEditor.svgCanvas) ||
-        (win && win.svgCanvas) ||
-        (handle.type === "canvas" ? handle.canvas : null);
+      const svgCanvas = getSvgCanvas(iframe, handle);
 
       if (!svgCanvas || typeof svgCanvas.addSvgElementFromJson !== "function") {
         alert(t("edit.insert_png_failed"));
@@ -2643,7 +2678,8 @@
 
         if (exportBtn) exportBtn.disabled = false;
         if (saveBtn) saveBtn.disabled = false;
-      } catch (_err) {
+      } catch (err) {
+        console.error("Failed to insert PNG:", err);
         alert(t("edit.insert_png_failed"));
       }
     }
@@ -2695,10 +2731,7 @@
       const naturalHeight = hasViewBox ? Math.abs(viewNums[3]) : (Number.isFinite(sourceH) && sourceH > 0 ? sourceH : 24);
 
       const win = iframe && iframe.contentWindow;
-      const svgCanvas =
-        (win && win.svgEditor && win.svgEditor.svgCanvas) ||
-        (win && win.svgCanvas) ||
-        (handle.type === "canvas" ? handle.canvas : null);
+      const svgCanvas = getSvgCanvas(iframe, handle);
 
       if (!svgCanvas || typeof svgCanvas.addSvgElementFromJson !== "function") {
         alert(t("edit.insert_svg_icon_failed"));
@@ -2779,7 +2812,8 @@
 
         if (exportBtn) exportBtn.disabled = false;
         if (saveBtn) saveBtn.disabled = false;
-      } catch (_err) {
+      } catch (err) {
+        console.error("Failed to insert SVG icon:", err);
         alert(t("edit.insert_svg_icon_failed"));
       }
     }

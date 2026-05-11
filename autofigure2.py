@@ -91,6 +91,7 @@ import torch
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 from torchvision import transforms
 from transformers import AutoModelForImageSegmentation
+import open_clip
 
 # 可选：Icon 搜索模块
 try:
@@ -186,6 +187,24 @@ OPENAI_DEFAULT_IMAGE_SIZE = "1536x1024"
 OPENAI_IMAGE_SIZE_CHOICES = ("1024x1024", "1536x1024", "1024x1536", "auto")
 UPSCALE_TARGET_LONG_EDGE = 3840
 BOXLIB_NO_ICON_MODE_KEY = "no_icon_mode"
+
+ICON_CAPTION_CANDIDATES = [
+    "arrow", "double arrow", "curved arrow", "line", "connection", "link",
+    "plus", "minus", "multiply", "divide", "equal", "check", "cross", "question",
+    "circle", "square", "triangle", "diamond", "hexagon", "star", "heart",
+    "node", "network", "graph", "chart", "bar chart", "pie chart",
+    "flowchart", "pipeline", "process", "step", "module", "block", "component",
+    "database", "server", "cloud", "folder", "file", "document", "image",
+    "camera", "video", "audio", "microphone", "speaker", "screen", "monitor",
+    "phone", "tablet", "laptop", "chip", "cpu", "gpu", "memory",
+    "robot", "person", "people", "user", "group", "team", "avatar",
+    "brain", "neuron", "ai", "machine learning", "deep learning", "model",
+    "dataset", "table", "text", "token", "embedding",
+    "search", "filter", "settings", "gear", "wrench", "tool",
+    "lock", "unlock", "shield", "security", "warning", "info",
+    "medical", "cell", "molecule", "dna", "protein", "microscope",
+    "leaf", "tree", "animal", "bird", "fish", "car", "bus", "train", "plane",
+]
 
 # SAM3 API config
 SAM3_FAL_API_URL = "https://fal.run/fal-ai/sam-3/image"
@@ -2265,6 +2284,51 @@ class BriaRMBG2Remover:
         return str(out_path)
 
 
+class OpenCLIPIconCaptioner:
+    """Generate simple text tags for icon crops via OpenCLIP retrieval."""
+
+    def __init__(
+        self,
+        device: Optional[str] = None,
+        model_name: str = "ViT-B-32",
+        pretrained: str = "laion2b_s34b_b79k",
+    ):
+        self.device = torch.device(device or ("cuda" if torch.cuda.is_available() else "cpu"))
+        self.model, _, self.preprocess = open_clip.create_model_and_transforms(
+            model_name,
+            pretrained=pretrained,
+            device=self.device,
+        )
+        self.model.eval()
+        self.candidates = ICON_CAPTION_CANDIDATES
+        self.tokenizer = open_clip.get_tokenizer(model_name)
+
+        prompts = [f"an icon of {name}" for name in self.candidates]
+        with torch.no_grad():
+            text_tokens = self.tokenizer(prompts).to(self.device)
+            text_features = self.model.encode_text(text_tokens)
+            self.text_features = text_features / text_features.norm(dim=-1, keepdim=True)
+
+    def caption(self, image: Image.Image, top_k: int = 3) -> str:
+        if image.mode != "RGB":
+            if image.mode == "RGBA":
+                bg = Image.new("RGBA", image.size, (255, 255, 255, 255))
+                image = Image.alpha_composite(bg, image).convert("RGB")
+            else:
+                image = image.convert("RGB")
+
+        image_tensor = self.preprocess(image).unsqueeze(0).to(self.device)
+        with torch.no_grad():
+            image_features = self.model.encode_image(image_tensor)
+            image_features = image_features / image_features.norm(dim=-1, keepdim=True)
+            probs = (100.0 * image_features @ self.text_features.T).softmax(dim=-1)[0]
+
+        top_k = max(1, min(top_k, len(self.candidates)))
+        indices = probs.topk(top_k).indices.tolist()
+        tags = [self.candidates[idx] for idx in indices]
+        return ", ".join(tags)
+
+
 def crop_and_remove_background(
     image_path: str,
     boxlib_path: str,
@@ -2295,8 +2359,10 @@ def crop_and_remove_background(
         return []
 
     remover = BriaRMBG2Remover(model_path=rmbg_model_path, output_dir=icons_dir)
+    captioner = OpenCLIPIconCaptioner()
 
     icon_infos = []
+    caption_lines = []
     for box_info in boxes:
         box_id = box_info["id"]
         label = box_info.get("label", f"<AF>{box_id + 1:02d}")
@@ -2310,6 +2376,8 @@ def crop_and_remove_background(
         cropped.save(crop_path)
 
         nobg_path = remover.remove_background(cropped, f"icon_{label_clean}")
+        with Image.open(nobg_path) as icon_image:
+            icon_caption = captioner.caption(icon_image, top_k=3)
 
         icon_infos.append({
             "id": box_id,
@@ -2319,11 +2387,21 @@ def crop_and_remove_background(
             "width": x2 - x1, "height": y2 - y1,
             "crop_path": str(crop_path),
             "nobg_path": nobg_path,
+            "caption": icon_caption,
         })
+        caption_lines.append(f"{label_clean}\t{icon_caption}")
 
-        print(f"  {label}: 裁切并去背景完成 -> {nobg_path}")
+        print(f"  {label}: 裁切并去背景完成 -> {nobg_path} | caption={icon_caption}")
+
+    captions_path = icons_dir / "icon_captions.txt"
+    with open(captions_path, 'w', encoding='utf-8') as f:
+        f.write("label\tcaption\n")
+        for line in caption_lines:
+            f.write(line + "\n")
+    print(f"已写入 icon 文本描述: {captions_path}")
 
     del remover
+    del captioner
     if torch.cuda.is_available():
         torch.cuda.empty_cache()
 
@@ -3400,6 +3478,7 @@ def method_to_svg(
 
     # 步骤三：裁切 + 去背景
     icon_infos = []
+    imported_mode = bool(input_figure_path)
     if no_icon_mode:
         print("步骤三跳过：当前为无图标回退模式")
     else:
@@ -3483,7 +3562,9 @@ def method_to_svg(
     svg_template_for_replace = optimized_template_path if optimized_template_path.is_file() else template_svg_path
 
     # 步骤五：图标替换
-    if no_icon_mode:
+    if imported_mode:
+        print("导入模式：保留裁切/去背景结果，但跳过图标回填与 final.svg 生成")
+    elif no_icon_mode:
         if svg_template_for_replace.is_file():
             shutil.copyfile(svg_template_for_replace, final_svg_path)
             print("无图标模式：跳过图标替换，直接输出 SVG")
@@ -3587,7 +3668,7 @@ def method_to_svg(
     print(f"图标数量: {len(icon_infos)}")
     print(f"SVG模板: {template_svg_path}")
     print(f"优化后模板: {optimized_template_path}")
-    print(f"最终SVG: {final_svg_path}")
+    print(f"最终SVG: {final_svg_path if not imported_mode else '（导入模式跳过）'}")
 
     return {
         "figure_path": str(figure_path),
@@ -3596,7 +3677,7 @@ def method_to_svg(
         "icon_infos": icon_infos,
         "template_svg_path": str(template_svg_path) if template_svg_path.is_file() else None,
         "optimized_template_path": str(optimized_template_path) if optimized_template_path.is_file() else None,
-        "final_svg_path": str(final_svg_path),
+        "final_svg_path": None if imported_mode else str(final_svg_path),
     }
 
 

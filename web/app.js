@@ -3183,66 +3183,7 @@
       });
     }
 
-    if (saveBtn) {
-      saveBtn.addEventListener("click", async () => {
-        const svgText = await readEditSvg();
-        if (!svgText) {
-          alert(t("edit.no_svg"));
-          return;
-        }
-        const targets = [];
-        if (currentJobId) {
-          targets.push({
-            url: "/api/artifacts/" + encodeURIComponent(currentJobId) + "/final.svg",
-            kind: "artifact",
-          });
-        }
-        if (currentSvgUrl && currentSvgUrl.startsWith("/api/uploads/")) {
-          targets.push({ url: currentSvgUrl, kind: "upload" });
-        }
-        if (targets.length === 0) {
-          alert(currentLocale === "zh" ? "\u5f53\u524d\u6587\u4ef6\u4e0d\u652f\u6301\u76f4\u63a5\u4fdd\u5b58\u5230\u670d\u52a1\u5668\uff0c\u8bf7\u4f7f\u7528\u5bfc\u51fa\u529f\u80fd\u3002" : "This file cannot be saved directly to server. Use Export instead.");
-          return;
-        }
-
-        // Prefer upload save target first to avoid 405 when server has not
-        // enabled POST /api/artifacts for the current context.
-        targets.sort((a, b) => (a.kind === "upload" ? -1 : 1) - (b.kind === "upload" ? -1 : 1));
-
-        try {
-          let lastErr = null;
-          let savedKind = null;
-          for (const target of targets) {
-            try {
-              const res = await fetch(target.url, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ content: svgText }),
-              });
-              if (!res.ok) {
-                throw new Error("HTTP " + res.status);
-              }
-              savedKind = target.kind;
-              break;
-            } catch (err) {
-              lastErr = err;
-            }
-          }
-
-          if (!savedKind) {
-            throw lastErr || new Error("save_failed");
-          }
-
-          if (savedKind === "artifact" && currentJobId) {
-            alert(t("edit.save_success", { job_id: currentJobId }));
-          } else {
-            alert(currentLocale === "zh" ? "\u5df2\u4fdd\u5b58\u4e0a\u4f20\u7684 SVG \u6587\u4ef6\u3002" : "Uploaded SVG has been saved.");
-          }
-        } catch (err) {
-          alert(t("edit.save_failed") + ": " + (err && err.message || String(err)));
-        }
-      });
-    }
+    // Save button intentionally removed from edit toolbar.
 
     if (insertSvgIconBtn && svgIconInput) {
       insertSvgIconBtn.disabled = !svgEditAvailable;

@@ -1,815 +1,360 @@
-<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Icon 自动填充演示 - AutoFigure Icon Search</title>
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AutoFigure-Edit - Icon Search</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/styles.css" />
     <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
+      [data-page="icon-search"] main {
+        display: grid;
+        grid-template-columns: 350px 1fr;
+        gap: 30px;
+        padding: 30px;
+      }
+
+      [data-page="icon-search"] .search-panel {
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+      }
+
+      [data-page="icon-search"] .search-card {
+        background: white;
+        padding: 20px;
+        border-radius: 8px;
+        box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+      }
+
+      [data-page="icon-search"] .search-card h3 {
+        margin-bottom: 15px;
+        color: #333;
+        font-size: 0.95em;
+      }
+
+      [data-page="icon-search"] .input,
+      [data-page="icon-search"] select {
+        width: 100%;
+      }
+
+      [data-page="icon-search"] .button-group {
+        display: flex;
+        gap: 10px;
+        margin-top: 15px;
+      }
+
+      [data-page="icon-search"] .button-group button {
+        flex: 1;
+      }
+
+      [data-page="icon-search"] .preview-area {
+        background: white;
+        border-radius: 8px;
+        padding: 20px;
+        box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+      }
+
+      [data-page="icon-search"] .preview-icon {
+        text-align: center;
+        margin-bottom: 20px;
+      }
+
+      [data-page="icon-search"] .preview-icon svg {
+        width: 120px;
+        height: 120px;
+      }
+
+      [data-page="icon-search"] .preview-meta {
+        font-size: 0.85em;
+        color: #666;
+      }
+
+      [data-page="icon-search"] .preview-meta div {
+        margin: 8px 0;
+      }
+
+      [data-page="icon-search"] .preview-meta strong {
+        color: #333;
+      }
+
+      [data-page="icon-search"] .results-area {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
+        gap: 15px;
+        margin-top: 30px;
+      }
+
+      [data-page="icon-search"] .icon-item {
+        aspect-ratio: 1;
+        background: white;
+        border: 2px solid #e5e5e5;
+        border-radius: 8px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        transition: all 0.2s ease;
+      }
+
+      [data-page="icon-search"] .icon-item:hover {
+        border-color: #667eea;
+        background: #f8f9ff;
+        transform: translateY(-2px);
+        box-shadow: 0 4px 12px rgba(102, 126, 234, 0.2);
+      }
+
+      [data-page="icon-search"] .icon-item svg {
+        width: 48px;
+        height: 48px;
+      }
+
+      [data-page="icon-search"] .stats {
+        margin-top: 20px;
+        padding-top: 15px;
+        border-top: 1px solid #e5e5e5;
+        font-size: 0.85em;
+        color: #666;
+      }
+
+      @media (max-width: 1024px) {
+        [data-page="icon-search"] main {
+          grid-template-columns: 1fr;
         }
-
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            min-height: 100vh;
-            padding: 20px;
-        }
-
-        .container {
-            max-width: 1200px;
-            margin: 0 auto;
-        }
-
-        .header {
-            text-align: center;
-            color: white;
-            margin-bottom: 40px;
-            animation: fadeInDown 0.6s ease-out;
-        }
-
-        .header h1 {
-            font-size: 2.5em;
-            margin-bottom: 10px;
-            text-shadow: 2px 2px 4px rgba(0,0,0,0.2);
-        }
-
-        .header p {
-            font-size: 1.1em;
-            opacity: 0.95;
-        }
-
-        .badge {
-            display: inline-block;
-            background: rgba(255,255,255,0.2);
-            color: white;
-            padding: 8px 16px;
-            border-radius: 20px;
-            margin-top: 15px;
-            font-size: 0.9em;
-            backdrop-filter: blur(10px);
-        }
-
-        .main-content {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 30px;
-            margin-bottom: 40px;
-            animation: fadeInUp 0.6s ease-out 0.2s both;
-        }
-
-        .card {
-            background: white;
-            border-radius: 12px;
-            padding: 30px;
-            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
-            transition: transform 0.3s ease, box-shadow 0.3s ease;
-        }
-
-        .card:hover {
-            transform: translateY(-5px);
-            box-shadow: 0 30px 80px rgba(0,0,0,0.4);
-        }
-
-        .card h2 {
-            color: #333;
-            margin-bottom: 20px;
-            display: flex;
-            align-items: center;
-            gap: 10px;
-        }
-
-        .card h2::before {
-            content: '';
-            width: 4px;
-            height: 24px;
-            background: linear-gradient(135deg, #667eea, #764ba2);
-            border-radius: 2px;
-        }
-
-        .form-group {
-            margin-bottom: 20px;
-        }
-
-        label {
-            display: block;
-            color: #555;
-            margin-bottom: 8px;
-            font-weight: 500;
-            font-size: 0.95em;
-        }
-
-        input[type="text"],
-        textarea,
-        select {
-            width: 100%;
-            padding: 12px;
-            border: 2px solid #e0e0e0;
-            border-radius: 8px;
-            font-size: 1em;
-            font-family: inherit;
-            transition: border-color 0.3s ease;
-        }
-
-        input[type="text"]:focus,
-        textarea:focus,
-        select:focus {
-            outline: none;
-            border-color: #667eea;
-            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
-        }
-
-        textarea {
-            resize: vertical;
-            min-height: 100px;
-        }
-
-        .button-group {
-            display: flex;
-            gap: 10px;
-            margin-top: 20px;
-        }
-
-        button {
-            flex: 1;
-            padding: 12px 24px;
-            border: none;
-            border-radius: 8px;
-            font-size: 1em;
-            font-weight: 600;
-            cursor: pointer;
-            transition: all 0.3s ease;
-        }
-
-        .btn-primary {
-            background: linear-gradient(135deg, #667eea, #764ba2);
-            color: white;
-        }
-
-        .btn-primary:hover {
-            transform: scale(1.02);
-            box-shadow: 0 10px 30px rgba(102, 126, 234, 0.4);
-        }
-
-        .btn-primary:active {
-            transform: scale(0.98);
-        }
-
-        .btn-secondary {
-            background: #f5f5f5;
-            color: #333;
-            border: 2px solid #e0e0e0;
-        }
-
-        .btn-secondary:hover {
-            background: #efefef;
-            border-color: #d0d0d0;
-        }
-
-        .preview-section {
-            margin-top: 30px;
-        }
-
-        .preview-title {
-            color: #333;
-            margin-bottom: 15px;
-            font-weight: 600;
-            display: flex;
-            align-items: center;
-            gap: 8px;
-        }
-
-        .icon-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
-            gap: 15px;
-        }
-
-        .icon-item {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            padding: 15px;
-            background: #f8f9fa;
-            border: 2px solid #e0e0e0;
-            border-radius: 8px;
-            cursor: pointer;
-            transition: all 0.3s ease;
-        }
-
-        .icon-item:hover {
-            background: #f0f2ff;
-            border-color: #667eea;
-            transform: scale(1.05);
-        }
-
-        .icon-preview {
-            width: 50px;
-            height: 50px;
-            margin-bottom: 8px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-        }
-
-        .icon-preview img,
-        .icon-preview svg {
-            width: 100%;
-            height: 100%;
-            object-fit: contain;
-        }
-
-        .icon-name {
-            font-size: 0.75em;
-            color: #666;
-            text-align: center;
-            word-break: break-word;
-        }
-
-        .svg-preview {
-            background: #f8f9fa;
-            border: 2px solid #e0e0e0;
-            border-radius: 8px;
-            padding: 20px;
-            min-height: 200px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-        }
-
-        .svg-preview svg {
-            max-width: 100%;
-            max-height: 200px;
-        }
-
-        .loading {
-            display: none;
-            text-align: center;
-            color: #667eea;
-            padding: 20px;
-        }
-
-        .spinner {
-            border: 3px solid #f3f3f3;
-            border-top: 3px solid #667eea;
-            border-radius: 50%;
-            width: 40px;
-            height: 40px;
-            animation: spin 1s linear infinite;
-            margin: 0 auto 10px;
-        }
-
-        @keyframes spin {
-            0% { transform: rotate(0deg); }
-            100% { transform: rotate(360deg); }
-        }
-
-        @keyframes fadeInDown {
-            from {
-                opacity: 0;
-                transform: translateY(-20px);
-            }
-            to {
-                opacity: 1;
-                transform: translateY(0);
-            }
-        }
-
-        @keyframes fadeInUp {
-            from {
-                opacity: 0;
-                transform: translateY(20px);
-            }
-            to {
-                opacity: 1;
-                transform: translateY(0);
-            }
-        }
-
-        .search-results {
-            display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-            gap: 15px;
-            margin-top: 20px;
-        }
-
-        .result-item {
-            background: white;
-            border: 1px solid #e0e0e0;
-            border-radius: 8px;
-            padding: 15px;
-            text-align: center;
-            transition: all 0.3s ease;
-            cursor: pointer;
-        }
-
-        .result-item:hover {
-            box-shadow: 0 5px 15px rgba(0,0,0,0.1);
-            border-color: #667eea;
-        }
-
-        .result-icon {
-            width: 80px;
-            height: 80px;
-            margin: 0 auto 10px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-        }
-
-        .result-icon img {
-            max-width: 100%;
-            max-height: 100%;
-        }
-
-        .result-source {
-            font-size: 0.8em;
-            color: #999;
-            margin-top: 8px;
-        }
-
-        .features {
-            background: white;
-            border-radius: 12px;
-            padding: 30px;
-            margin-bottom: 30px;
-            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
-            animation: fadeInUp 0.6s ease-out 0.4s both;
-        }
-
-        .features h2 {
-            color: #333;
-            margin-bottom: 20px;
-        }
-
-        .feature-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-            gap: 20px;
-        }
-
-        .feature-item {
-            display: flex;
-            gap: 15px;
-        }
-
-        .feature-icon {
-            width: 50px;
-            height: 50px;
-            background: linear-gradient(135deg, #667eea, #764ba2);
-            border-radius: 10px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            color: white;
-            font-size: 1.5em;
-            flex-shrink: 0;
-        }
-
-        .feature-content h3 {
-            color: #333;
-            margin-bottom: 5px;
-        }
-
-        .feature-content p {
-            color: #666;
-            font-size: 0.95em;
-            line-height: 1.5;
-        }
-
-        .stats {
-            display: grid;
-            grid-template-columns: repeat(4, 1fr);
-            gap: 15px;
-            margin-bottom: 30px;
-        }
-
-        .stat-card {
-            background: white;
-            border-radius: 12px;
-            padding: 20px;
-            text-align: center;
-            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
-        }
-
-        .stat-number {
-            font-size: 2em;
-            font-weight: 700;
-            background: linear-gradient(135deg, #667eea, #764ba2);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-        }
-
-        .stat-label {
-            color: #666;
-            font-size: 0.9em;
-            margin-top: 5px;
-        }
-
-        @media (max-width: 768px) {
-            .main-content {
-                grid-template-columns: 1fr;
-            }
-
-            .stats {
-                grid-template-columns: repeat(2, 1fr);
-            }
-
-            .header h1 {
-                font-size: 1.8em;
-            }
-
-            .feature-grid {
-                grid-template-columns: 1fr;
-            }
-        }
-
-        .error {
-            background: #fee;
-            color: #c33;
-            padding: 12px;
-            border-radius: 8px;
-            margin-top: 10px;
-            display: none;
-        }
-
-        .success {
-            background: #efe;
-            color: #3c3;
-            padding: 12px;
-            border-radius: 8px;
-            margin-top: 10px;
-            display: none;
-        }
-
-        .info-box {
-            background: linear-gradient(135deg, rgba(102, 126, 234, 0.1), rgba(118, 75, 162, 0.1));
-            border-left: 4px solid #667eea;
-            padding: 15px;
-            border-radius: 8px;
-            margin-top: 15px;
-            font-size: 0.9em;
-            color: #555;
-        }
+      }
     </style>
-</head>
-<body>
-    <div class="container">
-        <!-- Header -->
-        <div class="header">
-            <h1>🎨 Icon 自动填充系统</h1>
-            <p>自动搜索并替换 SVG 中的低质量 icon</p>
-            <div class="badge">✨ 支持 200,000+ 开源 icon | 完全免费 | 实时搜索</div>
+  </head>
+  <body data-page="icon-search">
+    <div class="page">
+      <header class="topbar">
+        <div>
+          <div class="brand">
+            <img class="brand-logo" src="/favicon.svg" alt="AutoFigure logo" />
+            <span id="iconSearchTitle">Icon Search</span>
+          </div>
+          <div class="subtitle" id="iconSearchSubtitle">Search 200,000+ free icons from Iconify</div>
         </div>
-
-        <!-- Stats -->
-        <div class="stats">
-            <div class="stat-card">
-                <div class="stat-number">200K+</div>
-                <div class="stat-label">开源 Icon</div>
-            </div>
-            <div class="stat-card">
-                <div class="stat-number">$0</div>
-                <div class="stat-label">完全免费</div>
-            </div>
-            <div class="stat-card">
-                <div class="stat-number">3</div>
-                <div class="stat-label">搜索源</div>
-            </div>
-            <div class="stat-card">
-                <div class="stat-number">100ms</div>
-                <div class="stat-label">平均搜索</div>
-            </div>
+        <div class="topbar-actions">
+          <a class="ghost topbar-link" id="iconSearchHomeBtn" href="/">Home</a>
+          <a class="ghost topbar-link" id="iconSearchEditBtn" href="/edit.html">Edit SVG</a>
+          <a class="ghost topbar-link history-action" id="iconSearchHistoryBtn" href="/history.html">History</a>
+          <div class="lang-switch" data-lang-switch>
+            <button type="button" class="lang-chip" data-lang="zh">中文</button>
+            <button type="button" class="lang-chip" data-lang="en">EN</button>
+          </div>
         </div>
+      </header>
 
-        <!-- Features -->
-        <div class="features">
-            <h2>✨ 核心功能</h2>
-            <div class="feature-grid">
-                <div class="feature-item">
-                    <div class="feature-icon">🔍</div>
-                    <div class="feature-content">
-                        <h3>Iconify 搜索</h3>
-                        <p>200,000+ 开源 icon 数据库，关键词搜索</p>
-                    </div>
-                </div>
-                <div class="feature-item">
-                    <div class="feature-icon">🤖</div>
-                    <div class="feature-content">
-                        <h3>CLIP 反向搜索</h3>
-                        <p>基于图像内容的智能反向搜索</p>
-                    </div>
-                </div>
-                <div class="feature-item">
-                    <div class="feature-icon">⚡</div>
-                    <div class="feature-content">
-                        <h3>混合聚合</h3>
-                        <p>多源结果聚合，自动去重排序</p>
-                    </div>
-                </div>
-                <div class="feature-item">
-                    <div class="feature-icon">🛡️</div>
-                    <div class="feature-content">
-                        <h3>自动降级</h3>
-                        <p>搜索失败自动回退到原始 icon</p>
-                    </div>
-                </div>
-                <div class="feature-item">
-                    <div class="feature-icon">📦</div>
-                    <div class="feature-content">
-                        <h3>SVG 嵌入</h3>
-                        <p>Base64 编码直接嵌入 SVG 文件</p>
-                    </div>
-                </div>
-                <div class="feature-item">
-                    <div class="feature-icon">🔄</div>
-                    <div class="feature-content">
-                        <h3>批量处理</h3>
-                        <p>支持多个 icon 同时搜索替换</p>
-                    </div>
-                </div>
+      <main>
+        <aside class="search-panel">
+          <div class="search-card">
+            <h3 id="searchLabel">Search Keyword</h3>
+            <input
+              id="iconSearchKeyword"
+              type="text"
+              class="input"
+              placeholder="e.g., star, home, user"
+              value="star"
+            />
+          </div>
+
+          <div class="search-card">
+            <h3 id="sourceLabel">Search Source</h3>
+            <select id="iconSearchSource" class="input">
+              <option value="iconify">Iconify (Recommended)</option>
+              <option value="clip">CLIP Search</option>
+              <option value="iconfinder">Iconfinder</option>
+            </select>
+          </div>
+
+          <div class="search-card">
+            <h3 id="resultsLabel">Result Count</h3>
+            <input
+              id="iconSearchTopK"
+              type="number"
+              class="input"
+              min="1"
+              max="100"
+              value="16"
+            />
+          </div>
+
+          <div class="search-card">
+            <div class="button-group">
+              <button id="iconSearchBtn" class="primary">🔍 Search</button>
+              <button id="iconRandomBtn" class="ghost">🎲 Random</button>
             </div>
+            <div id="iconSearchStatus" class="hint" style="margin-top: 10px;"></div>
+          </div>
+
+          <div class="search-card preview-area">
+            <h3 id="previewLabel">Preview</h3>
+            <div class="preview-icon" id="iconPreviewArea">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: #ddd;">
+                <path d="M12 2L22 7v10c0 5.55-3.84 10.74-9 12-5.16-1.26-9-6.45-9-12V7l10-5z"/>
+              </svg>
+            </div>
+            <div class="preview-meta" id="iconPreviewMeta">
+              <div><strong id="previewNameLabel">Name:</strong> <span id="previewName">—</span></div>
+              <div><strong id="previewIdLabel">Icon ID:</strong> <span id="previewId">—</span></div>
+              <div><strong id="previewSourceLabel">Source:</strong> <span id="previewSource">—</span></div>
+              <div><strong id="previewCollectionLabel">Collection:</strong> <span id="previewCollection">—</span></div>
+            </div>
+            <button id="iconDownloadBtn" class="primary" style="width: 100%; margin-top: 15px;" disabled>
+              ⬇️ Download SVG
+            </button>
+          </div>
+
+          <div class="stats" id="iconStats">
+            <div>💎 <strong id="statsTotal">200,000+</strong> <span id="statsIcons">icons</span></div>
+            <div>📚 <strong id="statsLibs">10+</strong> <span id="statsLibraries">libraries</span></div>
+            <div>⚡ <strong id="statsSpeed">&lt;200ms</strong> <span id="statsSearch">search</span></div>
+            <div>💰 <strong id="statsFree">FREE</strong> <span id="statsForever">forever</span></div>
+          </div>
+        </aside>
+
+        <div id="iconResultsContainer">
+          <div class="results-area" id="iconResultsGrid"></div>
         </div>
-
-        <!-- Main Content -->
-        <div class="main-content">
-            <!-- Search Panel -->
-            <div class="card">
-                <h2>搜索 Icon</h2>
-
-                <div class="form-group">
-                    <label>Icon 描述 / 关键词</label>
-                    <textarea id="iconLabel" placeholder="例如: home, user, download, heart, settings...">home</textarea>
-                    <div class="info-box">
-                        💡 输入 icon 的英文名称或描述，系统会自动在 200,000+ 开源 icon 中搜索
-                    </div>
-                </div>
-
-                <div class="form-group">
-                    <label>搜索源</label>
-                    <select id="searchSource">
-                        <option value="all">混合搜索（推荐）</option>
-                        <option value="iconify">Iconify 开源库</option>
-                        <option value="clip">CLIP 反向搜索</option>
-                        <option value="iconfinder">Iconfinder</option>
-                    </select>
-                </div>
-
-                <div class="form-group">
-                    <label>搜索结果数量</label>
-                    <input type="text" id="topK" value="8" placeholder="返回前 N 个结果">
-                </div>
-
-                <div class="button-group">
-                    <button class="btn-primary" onclick="searchIcons()">🔍 搜索 Icon</button>
-                    <button class="btn-secondary" onclick="loadRandomIcons()">🎲 随机示例</button>
-                </div>
-
-                <div id="loading" class="loading">
-                    <div class="spinner"></div>
-                    <p>正在搜索 icon...</p>
-                </div>
-
-                <div id="error" class="error"></div>
-                <div id="success" class="success"></div>
-            </div>
-
-            <!-- Preview Panel -->
-            <div class="card">
-                <h2>Preview 预览</h2>
-
-                <div class="svg-preview" id="svgPreview">
-                    <div style="text-align: center; color: #999;">
-                        <p>搜索 icon 后预览效果</p>
-                    </div>
-                </div>
-
-                <div class="preview-section">
-                    <div class="preview-title">📋 选中 Icon 信息</div>
-                    <div id="iconInfo" style="background: #f8f9fa; padding: 15px; border-radius: 8px; font-size: 0.9em; color: #666;">
-                        <p>等待选择...</p>
-                    </div>
-                </div>
-
-                <button class="btn-primary" onclick="downloadSVG()" style="width: 100%; margin-top: 15px;">⬇️ 下载 SVG</button>
-            </div>
-        </div>
-
-        <!-- Search Results -->
-        <div class="card" style="animation: fadeInUp 0.6s ease-out 0.6s both;">
-            <h2>搜索结果</h2>
-            <div id="searchResults" class="search-results">
-                <div style="grid-column: 1/-1; text-align: center; color: #999; padding: 40px;">
-                    点击"搜索 Icon"或"随机示例"来查看结果
-                </div>
-            </div>
-        </div>
+      </main>
     </div>
 
+    <script src="/app.js"></script>
     <script>
-        let currentIcon = null;
-        let currentResults = [];
+      // Simple icon search implementation using Iconify API
+      class IconSearch {
+        constructor() {
+          this.setupEventListeners();
+          this.selectedIcon = null;
+        }
 
-        // 搜索 icon
-        async function searchIcons() {
-            const label = document.getElementById('iconLabel').value.trim();
-            const source = document.getElementById('searchSource').value;
-            const topK = parseInt(document.getElementById('topK').value) || 8;
+        setupEventListeners() {
+          document.getElementById('iconSearchBtn').addEventListener('click', () => this.search());
+          document.getElementById('iconRandomBtn').addEventListener('click', () => this.randomSearch());
+          document.getElementById('iconDownloadBtn').addEventListener('click', () => this.downloadIcon());
+        }
 
-            if (!label) {
-                showError('请输入 icon 描述或关键词');
-                return;
-            }
+        async search() {
+          const keyword = document.getElementById('iconSearchKeyword').value.trim();
+          if (!keyword) return;
 
-            showLoading(true);
-            hideMessages();
+          const status = document.getElementById('iconSearchStatus');
+          status.textContent = '🔄 Searching...';
 
+          try {
+            const results = await this.fetchIconsFromIconify(keyword);
+            this.displayResults(results);
+            status.textContent = `✅ Found ${results.length} icons`;
+          } catch (error) {
+            status.textContent = '❌ Search failed. Check connection.';
+            console.error(error);
+          }
+        }
+
+        async randomSearch() {
+          const keywords = ['star', 'home', 'user', 'search', 'heart', 'check', 'close', 'menu', 'settings', 'download'];
+          const keyword = keywords[Math.floor(Math.random() * keywords.length)];
+          document.getElementById('iconSearchKeyword').value = keyword;
+          this.search();
+        }
+
+        async fetchIconsFromIconify(keyword) {
+          const collections = ['mdi', 'fa', 'tabler', 'bi', 'ri'];
+          const results = [];
+
+          for (const collection of collections) {
             try {
-                // 模拟 Iconify API 调用
-                const results = await fetchIconifyResults(label, topK);
+              const response = await fetch(`https://api.iconify.design/${collection}.json?prefix=${collection}`);
+              if (!response.ok) continue;
 
-                if (results.length === 0) {
-                    showError(`未找到 "${label}" 的 icon，请尝试其他关键词`);
-                    showLoading(false);
-                    return;
+              const data = await response.json();
+              const icons = data.icons || {};
+
+              for (const [iconName, iconData] of Object.entries(icons)) {
+                if (iconName.toLowerCase().includes(keyword.toLowerCase())) {
+                  results.push({
+                    id: `${collection}:${iconName}`,
+                    name: iconName,
+                    collection: collection,
+                    url: `https://api.iconify.design/${collection}/${iconName}.svg`
+                  });
+                  if (results.length >= 16) break;
                 }
-
-                currentResults = results;
-                displayResults(results);
-                showSuccess(`找到 ${results.length} 个相关 icon`);
+              }
+              if (results.length >= 16) break;
             } catch (error) {
-                showError(`搜索失败: ${error.message}`);
+              console.error(`Error fetching ${collection}:`, error);
             }
+          }
 
-            showLoading(false);
+          return results.slice(0, 16);
         }
 
-        // Iconify API 调用模拟
-        async function fetchIconifyResults(query, topK) {
-            const results = [];
-            const commonCollections = ['mdi', 'fa', 'tabler', 'bi', 'ri', 'eva', 'carbon'];
+        displayResults(results) {
+          const grid = document.getElementById('iconResultsGrid');
+          grid.innerHTML = '';
 
-            // 规范化查询
-            const keywords = [
-                query.toLowerCase(),
-                query.toLowerCase() + 's',
-                query.toLowerCase().replace(/\s+/g, '-'),
-            ];
+          results.forEach(icon => {
+            const item = document.createElement('div');
+            item.className = 'icon-item';
+            item.innerHTML = `<svg viewBox="0 0 24 24" fill="currentColor" style="color: #666;"><use href="${icon.url}"/></svg>`;
+            item.addEventListener('click', () => this.selectIcon(icon));
+            grid.appendChild(item);
 
-            for (const collection of commonCollections) {
-                for (const keyword of keywords) {
-                    if (results.length >= topK) break;
-
-                    const iconName = `${collection}:${keyword}`;
-                    const svgUrl = `https://api.iconify.design/${iconName}.svg`;
-
-                    try {
-                        const response = await fetch(svgUrl, { method: 'HEAD' });
-                        if (response.ok) {
-                            results.push({
-                                id: iconName,
-                                name: keyword,
-                                url: svgUrl,
-                                source: 'iconify',
-                                collection: collection,
-                                confidence: 0.8
-                            });
-                        }
-                    } catch (e) {
-                        // Icon 不存在，继续
-                    }
-                }
-                if (results.length >= topK) break;
-            }
-
-            return results.slice(0, topK);
+            // Load SVG directly
+            fetch(icon.url)
+              .then(r => r.text())
+              .then(svg => {
+                item.innerHTML = svg;
+                item.querySelector('svg').style.width = '48px';
+                item.querySelector('svg').style.height = '48px';
+              })
+              .catch(() => {
+                item.innerHTML = '?';
+              });
+          });
         }
 
-        // 加载随机 icon
-        async function loadRandomIcons() {
-            const randomKeywords = ['home', 'user', 'heart', 'star', 'download', 'upload', 'delete', 'settings'];
-            const keyword = randomKeywords[Math.floor(Math.random() * randomKeywords.length)];
+        selectIcon(icon) {
+          this.selectedIcon = icon;
+          document.getElementById('previewName').textContent = icon.name;
+          document.getElementById('previewId').textContent = icon.id;
+          document.getElementById('previewSource').textContent = 'Iconify';
+          document.getElementById('previewCollection').textContent = icon.collection;
+          document.getElementById('iconDownloadBtn').disabled = false;
 
-            document.getElementById('iconLabel').value = keyword;
-            await searchIcons();
+          // Update preview
+          fetch(icon.url)
+            .then(r => r.text())
+            .then(svg => {
+              document.getElementById('iconPreviewArea').innerHTML = svg;
+            })
+            .catch(() => {});
         }
 
-        // 显示搜索结果
-        function displayResults(results) {
-            const container = document.getElementById('searchResults');
-            container.innerHTML = '';
+        downloadIcon() {
+          if (!this.selectedIcon) return;
 
-            results.forEach((result, index) => {
-                const item = document.createElement('div');
-                item.className = 'result-item';
-                item.style.cursor = 'pointer';
-                item.onclick = () => selectIcon(result);
-
-                item.innerHTML = `
-                    <div class="result-icon">
-                        <img src="${result.url}" onerror="this.style.display='none'" alt="${result.name}">
-                    </div>
-                    <div style="font-size: 0.9em; font-weight: 500; color: #333;">${result.name}</div>
-                    <div class="result-source">${result.collection}</div>
-                `;
-
-                container.appendChild(item);
-            });
+          fetch(this.selectedIcon.url)
+            .then(r => r.blob())
+            .then(blob => {
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = url;
+              a.download = `${this.selectedIcon.name}.svg`;
+              a.click();
+              URL.revokeObjectURL(url);
+            })
+            .catch(error => console.error('Download failed:', error));
         }
+      }
 
-        // 选择 icon
-        async function selectIcon(icon) {
-            currentIcon = icon;
-
-            // 更新预览
-            const preview = document.getElementById('svgPreview');
-            preview.innerHTML = `<img src="${icon.url}" style="max-width: 100%; max-height: 200px;">`;
-
-            // 更新信息
-            const info = document.getElementById('iconInfo');
-            info.innerHTML = `
-                <div style="line-height: 1.8;">
-                    <p><strong>名称:</strong> ${icon.name}</p>
-                    <p><strong>ID:</strong> ${icon.id}</p>
-                    <p><strong>来源:</strong> ${icon.source}</p>
-                    <p><strong>集合:</strong> ${icon.collection}</p>
-                    <p><strong>URL:</strong> <code style="background: white; padding: 2px 6px; border-radius: 3px;">${icon.url}</code></p>
-                </div>
-            `;
-
-            // 高亮选中项
-            document.querySelectorAll('.result-item').forEach((el, idx) => {
-                if (currentResults[idx] === icon) {
-                    el.style.borderColor = '#667eea';
-                    el.style.background = '#f0f2ff';
-                } else {
-                    el.style.borderColor = '#e0e0e0';
-                    el.style.background = 'white';
-                }
-            });
-        }
-
-        // 下载 SVG
-        async function downloadSVG() {
-            if (!currentIcon) {
-                showError('请先选择一个 icon');
-                return;
-            }
-
-            try {
-                const response = await fetch(currentIcon.url);
-                const blob = await response.blob();
-                const url = window.URL.createObjectURL(blob);
-                const a = document.createElement('a');
-                a.href = url;
-                a.download = `${currentIcon.name}.svg`;
-                document.body.appendChild(a);
-                a.click();
-                window.URL.revokeObjectURL(url);
-                document.body.removeChild(a);
-
-                showSuccess('SVG 下载成功！');
-            } catch (error) {
-                showError(`下载失败: ${error.message}`);
-            }
-        }
-
-        // 工具函数
-        function showLoading(show) {
-            document.getElementById('loading').style.display = show ? 'block' : 'none';
-        }
-
-        function hideMessages() {
-            document.getElementById('error').style.display = 'none';
-            document.getElementById('success').style.display = 'none';
-        }
-
-        function showError(message) {
-            const elem = document.getElementById('error');
-            elem.textContent = '❌ ' + message;
-            elem.style.display = 'block';
-        }
-
-        function showSuccess(message) {
-            const elem = document.getElementById('success');
-            elem.textContent = '✅ ' + message;
-            elem.style.display = 'block';
-        }
-
-        // 回车搜索
-        document.getElementById('iconLabel').addEventListener('keypress', function(e) {
-            if (e.key === 'Enter') {
-                searchIcons();
-            }
-        });
-
-        // 页面加载时显示随机 icon
-        window.addEventListener('load', function() {
-            loadRandomIcons();
-        });
+      // Initialize when page loads
+      document.addEventListener('DOMContentLoaded', () => {
+        new IconSearch();
+        // Trigger initial search
+        document.getElementById('iconSearchBtn').click();
+      });
     </script>
-</body>
+  </body>
 </html>

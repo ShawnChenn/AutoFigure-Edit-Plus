@@ -1,25 +1,25 @@
 <div align="center">
 
-<img src="img/logo.png" alt="AutoFigure-Edit Logo" width="100%"/>
+<!-- <img src="img/logo.png" alt="AutoFigure-Edit Logo" width="100%"/> -->
 
-# AutoFigure-Edit: Generating Editable Scientific Illustration
+# AutoFigure-Edit Plus: Generating Editable Scientific Illustration, edit SVG with your ICON
 
 <p align="center">
   <a href="README.md">English</a> | <a href="README_ZH.md">中文</a>
 </p>
-
+<!-- 
 [![arXiv 2603.06674](https://img.shields.io/badge/arXiv-2603.06674-b31b1b?style=for-the-badge&logo=arxiv&logoColor=white)](https://arxiv.org/abs/2603.06674)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](https://opensource.org/licenses/MIT)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
 [![HuggingFace](https://img.shields.io/badge/%F0%9F%A4%97%20HuggingFace-FigureBench-orange?style=for-the-badge)](https://huggingface.co/datasets/WestlakeNLP/FigureBench)
-[![Website](https://img.shields.io/badge/Website-deepscientist.cc-brightgreen?style=for-the-badge&logo=googlechrome&logoColor=white)](https://deepscientist.cc/)
+[![Website](https://img.shields.io/badge/Website-deepscientist.cc-brightgreen?style=for-the-badge&logo=googlechrome&logoColor=white)](https://deepscientist.cc/) -->
 
 <p align="center">
   <strong>From Method Text to Editable SVG</strong><br>
-  AutoFigure-Edit is the next version of AutoFigure. It turns paper method sections into fully editable SVG figures and lets you refine them in an embedded SVG editor.
+  AutoFigure-Edit Plus is the next version of AutoFigure. It turns paper method sections into fully editable SVG figures and lets you refine them in an embedded SVG editor.
 </p>
 
-> **💡 Quick Tip:** If you already have an academic raster figure (PNG/JPG) that you want to replicate, you can **skip Stage 1 entirely** and upload your reference image to start directly from SAM segmentation and SVG reconstruction. Jump to [Option 0 or 2 below](#%EF%B8%8F-quick-start) and use the **Import Workflow**.
+> **💡 Quick Tip:** If you already have an academic raster figure (PNG/JPG) that you want to replicate, you can **skip Stage 1 entirely** and upload your reference image to start directly from SAM segmentation and SVG reconstruction. Jump to [Option 0 or 2 below](#%EF%B8%8F-quick-start) and use the **Import Workflow**. If you already have an SVG file, click the **Edit SVG** button directly. You can also upload icons you find from [SVG Repo](https://www.svgrepo.com/) on the editor page.
 
 [Quick Start](#-quick-start) • [Web Interface](#-web-interface) • [How It Works](#-how-it-works) • [Configuration](#-configuration) • [Citation](#-citation--license)
 
@@ -31,9 +31,9 @@
 
 ---
 
-## 🆕 V1.1 (2026.04.23)
+## 🆕 V2 (2026.05.11)
 
-AutoFigure-Edit v1.1 is published as tag `v1.1`. This release focuses on two practical workflows that were still awkward in earlier public builds: starting from a user-supplied stage-1 academic figure, and running the pipeline cleanly with official OpenAI models or OpenAI-compatible gateways.
+ This release focuses on two practical workflows that were still awkward in earlier public builds: starting from a user-supplied stage-1 academic figure, and running the pipeline cleanly with official OpenAI models or OpenAI-compatible gateways.
 
 - **User-supplied stage-1 figure import:** You can now upload an existing academic raster figure, skip step 1 image generation, and continue directly from SAM + SVG reconstruction in both the web UI and CLI workflow.
 - **Official OpenAI model support:** Step 1 can now use the OpenAI Images API with `gpt-image-2`, while the OpenAI Responses path is documented and exposed for text plus multimodal SVG reconstruction with `gpt-5.5` as the default SVG model.
@@ -648,4 +648,3 @@ As mentioned in the Quick Start, if you already have an academic figure you want
 2. Upload your reference image (PNG/JPG)
 3. The pipeline will skip image generation and proceed directly to SAM segmentation and SVG reconstruction
 4. Use the same provider/model configuration, only stages 2–4 will run
-

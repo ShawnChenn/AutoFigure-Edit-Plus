@@ -37,7 +37,6 @@
       input: {
         subtitle: "Generate SVG templates and preview every step.",
         import_entry: "I already have the stage-1 figure",
-        fillback_icon_entry: "Fillback Icon",
         guide_entry: "I don't know how to fill this",
         method_label: "Method Text",
         method_placeholder: "Paste your paper method text here...",
@@ -375,7 +374,6 @@
       input: {
         subtitle: "生成 SVG 模板并预览每个步骤。",
         import_entry: "我已经有第一阶段的图片了",
-        fillback_icon_entry: "回填图标",
         guide_entry: "我不知道怎么填",
         method_label: "方法文本",
         method_placeholder: "请粘贴论文的方法部分文本...",
@@ -1219,7 +1217,6 @@
     function applyInputLocale() {
       setText("inputPageSubtitle", t("input.subtitle"));
       setText("importEntryBtn", t("input.import_entry"));
-      setText("inputFillbackIconBtn", t("input.fillback_icon_entry"));
       setText("inputGuideBtn", t("input.guide_entry"));
       setText("inputHistoryBtn", t("history.nav"));
       setText("methodTextLabel", t("input.method_label"));

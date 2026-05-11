@@ -2823,22 +2823,10 @@
           ? viewNums.join(" ")
           : `0 0 ${naturalWidth} ${naturalHeight}`;
 
-        // Prefer importSvgString on this SVG-Edit build. It is more stable across
-        // API variations than manually constructing canvas elements.
+        // Prefer importSvgString on this SVG-Edit build. Importing the raw SVG
+        // keeps editable elements as normal canvas objects (freely movable).
         if (typeof svgCanvas.importSvgString === "function") {
-          sourceNode.removeAttribute("x");
-          sourceNode.removeAttribute("y");
-          sourceNode.removeAttribute("width");
-          sourceNode.removeAttribute("height");
-          sourceNode.removeAttribute("id");
-
-          const serializer = new XMLSerializer();
-          const childrenMarkup = Array.from(sourceNode.childNodes)
-            .map((node) => serializer.serializeToString(node))
-            .join("");
-          const wrapped = `<svg xmlns=\"http://www.w3.org/2000/svg\" x=\"${x}\" y=\"${y}\" width=\"${width}\" height=\"${height}\" viewBox=\"${viewBoxText}\" preserveAspectRatio=\"xMidYMid meet\">${childrenMarkup}</svg>`;
-
-          const inserted = svgCanvas.importSvgString(wrapped, true);
+          const inserted = svgCanvas.importSvgString(svgText, true);
           if (!inserted) {
             alert(t("edit.insert_svg_icon_failed"));
             return;
@@ -2851,6 +2839,11 @@
             svgCanvas.selectOnly([inserted]);
           } else if (typeof svgCanvas.addToSelection === "function") {
             svgCanvas.addToSelection([inserted], true);
+          }
+          if (typeof svgCanvas.alignSelectedElements === "function") {
+            // Center imported icon for predictable initial placement.
+            svgCanvas.alignSelectedElements("m", "page");
+            svgCanvas.alignSelectedElements("c", "page");
           }
           if (typeof svgCanvas.call === "function") {
             svgCanvas.call("changed", [inserted]);
@@ -3197,11 +3190,16 @@
           alert(t("edit.no_svg"));
           return;
         }
-        if (!currentJobId) {
-          alert(currentLocale === "zh" ? "\u4e0a\u4f20\u7684\u6587\u4ef6\u65e0\u6cd5\u76f4\u63a5\u4fdd\u5b58\u56de\u670d\u52a1\u5668\uff0c\u8bf7\u4f7f\u7528\u5bfc\u51fa\u529f\u80fd\u3002" : "Uploaded files cannot be saved back to the server. Use Export instead.");
+        let url = null;
+        if (currentJobId) {
+          url = "/api/artifacts/" + encodeURIComponent(currentJobId) + "/final.svg";
+        } else if (currentSvgUrl && currentSvgUrl.startsWith("/api/uploads/")) {
+          url = currentSvgUrl;
+        }
+        if (!url) {
+          alert(currentLocale === "zh" ? "\u5f53\u524d\u6587\u4ef6\u4e0d\u652f\u6301\u76f4\u63a5\u4fdd\u5b58\u5230\u670d\u52a1\u5668\uff0c\u8bf7\u4f7f\u7528\u5bfc\u51fa\u529f\u80fd\u3002" : "This file cannot be saved directly to server. Use Export instead.");
           return;
         }
-        const url = "/api/artifacts/" + encodeURIComponent(currentJobId) + "/final.svg";
         try {
           const res = await fetch(url, {
             method: "POST",
@@ -3209,22 +3207,14 @@
             body: JSON.stringify({ content: svgText }),
           });
           if (!res.ok) throw new Error("HTTP " + res.status);
-          alert(t("edit.save_success", { job_id: currentJobId }));
+          if (currentJobId) {
+            alert(t("edit.save_success", { job_id: currentJobId }));
+          } else {
+            alert(currentLocale === "zh" ? "\u5df2\u4fdd\u5b58\u4e0a\u4f20\u7684 SVG \u6587\u4ef6\u3002" : "Uploaded SVG has been saved.");
+          }
         } catch (err) {
           alert(t("edit.save_failed") + ": " + (err && err.message || String(err)));
         }
-      });
-    }
-
-    if (insertPngBtn && pngInput) {
-      insertPngBtn.disabled = !svgEditAvailable;
-      insertPngBtn.addEventListener("click", () => pngInput.click());
-      pngInput.addEventListener("change", async () => {
-        const file = pngInput.files && pngInput.files[0];
-        if (file) {
-          await insertPngIntoEditor(file);
-        }
-        pngInput.value = "";
       });
     }
 

@@ -394,6 +394,36 @@ def get_upload(filename: str) -> FileResponse:
     return FileResponse(candidate)
 
 
+@app.post("/api/uploads/{filename}")
+def save_upload(filename: str, req: SaveArtifactRequest) -> JSONResponse:
+    candidate = (UPLOADS_DIR / filename).resolve()
+    if not str(candidate).startswith(str(UPLOADS_DIR.resolve())):
+        raise HTTPException(status_code=400, detail="Invalid path")
+    if not candidate.is_file():
+        raise HTTPException(status_code=404, detail="File not found")
+    if candidate.suffix.lower() not in {".svg", ".svgz"}:
+        raise HTTPException(status_code=400, detail="Only .svg/.svgz uploads can be saved")
+
+    content_bytes = (req.content or "").encode("utf-8")
+    if len(content_bytes) > 20 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Content too large")
+
+    tmp_path = candidate.with_name(candidate.name + ".tmp")
+    tmp_path.write_bytes(content_bytes)
+    os.replace(tmp_path, candidate)
+
+    stat = candidate.stat()
+    return JSONResponse(
+        {
+            "ok": True,
+            "url": f"/api/uploads/{candidate.name}",
+            "name": candidate.name,
+            "size": stat.st_size,
+            "updated_at": _iso_from_timestamp(stat.st_mtime),
+        }
+    )
+
+
 def _format_sse(event: str, data: dict) -> str:
     payload = json.dumps(data, ensure_ascii=True)
     return f"event: {event}\ndata: {payload}\n\n"

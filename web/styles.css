@@ -1125,6 +1125,15 @@ input[type="checkbox"] {
   max-width: 200px;
 }
 
+/* Keep the upload hit-area tightly scoped to the visual upload control.
+   Without explicit sizing in some layouts, it can expand and intercept
+   clicks intended for neighboring toolbar actions. */
+[data-page="edit"] #editUploadZone {
+  width: 120px;
+  max-width: 120px;
+  flex: 0 0 120px;
+}
+
 .edit-layout {
   display: flex;
   flex: 1;

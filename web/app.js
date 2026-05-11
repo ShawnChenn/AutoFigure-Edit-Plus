@@ -2275,7 +2275,6 @@
 
     let svgReady = false;
     let pendingSvgText = null;
-    let lastLoadedSvgText = null;
 
     iframe.addEventListener("load", () => {
       svgReady = true;
@@ -2556,6 +2555,7 @@
     // load that already fired before the listener was attached.
     let svgReady = false;
     let pendingSvgText = null;
+    let lastLoadedSvgText = null;
     let currentSvgUrl = null; // original server URL of the currently loaded SVG
     let currentJobId = null;
 
@@ -2819,6 +2819,48 @@
         const x = Math.max(0, Math.round((canvasWidth - width) / 2));
         const y = Math.max(0, Math.round((canvasHeight - height) / 2));
 
+        const viewBoxText = hasViewBox
+          ? viewNums.join(" ")
+          : `0 0 ${naturalWidth} ${naturalHeight}`;
+
+        // Prefer importSvgString on this SVG-Edit build. It is more stable across
+        // API variations than manually constructing canvas elements.
+        if (typeof svgCanvas.importSvgString === "function") {
+          sourceNode.removeAttribute("x");
+          sourceNode.removeAttribute("y");
+          sourceNode.removeAttribute("width");
+          sourceNode.removeAttribute("height");
+          sourceNode.removeAttribute("id");
+
+          const serializer = new XMLSerializer();
+          const childrenMarkup = Array.from(sourceNode.childNodes)
+            .map((node) => serializer.serializeToString(node))
+            .join("");
+          const wrapped = `<svg xmlns=\"http://www.w3.org/2000/svg\" x=\"${x}\" y=\"${y}\" width=\"${width}\" height=\"${height}\" viewBox=\"${viewBoxText}\" preserveAspectRatio=\"xMidYMid meet\">${childrenMarkup}</svg>`;
+
+          const inserted = svgCanvas.importSvgString(wrapped, true);
+          if (!inserted) {
+            alert(t("edit.insert_svg_icon_failed"));
+            return;
+          }
+
+          if (typeof svgCanvas.clearSelection === "function") {
+            svgCanvas.clearSelection();
+          }
+          if (typeof svgCanvas.selectOnly === "function") {
+            svgCanvas.selectOnly([inserted]);
+          } else if (typeof svgCanvas.addToSelection === "function") {
+            svgCanvas.addToSelection([inserted], true);
+          }
+          if (typeof svgCanvas.call === "function") {
+            svgCanvas.call("changed", [inserted]);
+          }
+
+          if (exportBtn) exportBtn.disabled = false;
+          if (saveBtn) saveBtn.disabled = false;
+          return;
+        }
+
         const iconGroup = addSvgElementCompat(svgCanvas, {
           element: "g",
           attr: {
@@ -2847,11 +2889,7 @@
           return;
         }
 
-        if (hasViewBox) {
-          insertedSvg.setAttribute("viewBox", viewNums.join(" "));
-        } else {
-          insertedSvg.setAttribute("viewBox", `0 0 ${naturalWidth} ${naturalHeight}`);
-        }
+        insertedSvg.setAttribute("viewBox", viewBoxText);
         insertedSvg.setAttribute("preserveAspectRatio", "xMidYMid meet");
 
         // Remove outer sizing attributes so inner content follows the inserted wrapper size.

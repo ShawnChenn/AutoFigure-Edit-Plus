@@ -29,6 +29,7 @@ services:
       - ${DOCKER_DNS_1:-223.5.5.5}
       - ${DOCKER_DNS_2:-119.29.29.29}
     volumes:
+      - ./web:/app/web
       - ./outputs:/app/outputs
       - ./uploads:/app/uploads
       - hf_cache:/app/.cache/huggingface

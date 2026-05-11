@@ -439,10 +439,7 @@ input[type="checkbox"] {
 }
 
 .file-input {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  cursor: pointer;
+  display: none;
 }
 
 .upload-text {

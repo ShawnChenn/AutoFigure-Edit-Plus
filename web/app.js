@@ -2275,6 +2275,7 @@
 
     let svgReady = false;
     let pendingSvgText = null;
+    let lastLoadedSvgText = null;
 
     iframe.addEventListener("load", () => {
       svgReady = true;
@@ -2604,6 +2605,19 @@
       if (saveBtn) saveBtn.textContent = t("edit.save_svg");
     }
 
+    function addSvgElementCompat(svgCanvas, payload) {
+      if (!svgCanvas) {
+        return null;
+      }
+      if (typeof svgCanvas.addSvgElementFromJson === "function") {
+        return svgCanvas.addSvgElementFromJson(payload);
+      }
+      if (typeof svgCanvas.addSVGElementsFromJson === "function") {
+        return svgCanvas.addSVGElementsFromJson(payload);
+      }
+      return null;
+    }
+
     async function insertPngIntoEditor(file) {
       if (!file || file.type !== "image/png") {
         alert(t("edit.only_png"));
@@ -2645,8 +2659,14 @@
         return;
       }
 
-      if (typeof svgCanvas.addSvgElementFromJson !== "function") {
-        console.error("addSvgElementFromJson is not a function for PNG insertion");
+      if (
+        typeof svgCanvas.addSvgElementFromJson !== "function" &&
+        typeof svgCanvas.addSVGElementsFromJson !== "function"
+      ) {
+        console.error("No compatible addSvgElement API found for PNG insertion", {
+          addSvgElementFromJson: typeof svgCanvas.addSvgElementFromJson,
+          addSVGElementsFromJson: typeof svgCanvas.addSVGElementsFromJson,
+        });
         alert(t("edit.insert_png_failed"));
         return;
       }
@@ -2665,7 +2685,7 @@
         const x = Math.max(0, Math.round((canvasWidth - width) / 2));
         const y = Math.max(0, Math.round((canvasHeight - height) / 2));
 
-        const element = svgCanvas.addSvgElementFromJson({
+        const element = addSvgElementCompat(svgCanvas, {
           element: "image",
           attr: {
             x,
@@ -2682,7 +2702,9 @@
           return;
         }
 
-        if (typeof element.setAttributeNS === "function") {
+        if (typeof svgCanvas.setHref === "function") {
+          svgCanvas.setHref(element, dataUrl);
+        } else if (typeof element.setAttributeNS === "function") {
           element.setAttributeNS("http://www.w3.org/1999/xlink", "href", dataUrl);
         } else {
           element.setAttribute("href", dataUrl);
@@ -2770,10 +2792,14 @@
         return;
       }
 
-      if (typeof svgCanvas.addSvgElementFromJson !== "function") {
-        console.error("addSvgElementFromJson is not a function:", {
+      if (
+        typeof svgCanvas.addSvgElementFromJson !== "function" &&
+        typeof svgCanvas.addSVGElementsFromJson !== "function"
+      ) {
+        console.error("No compatible addSvgElement API found for SVG icon insertion:", {
           addSvgElementFromJson: typeof svgCanvas.addSvgElementFromJson,
-          svgCanvas_methods: Object.getOwnPropertyNames(svgCanvas).slice(0, 10),
+          addSVGElementsFromJson: typeof svgCanvas.addSVGElementsFromJson,
+          svgCanvas_methods: Object.getOwnPropertyNames(svgCanvas).slice(0, 20),
         });
         alert(t("edit.insert_svg_icon_failed"));
         return;
@@ -2793,7 +2819,7 @@
         const x = Math.max(0, Math.round((canvasWidth - width) / 2));
         const y = Math.max(0, Math.round((canvasHeight - height) / 2));
 
-        const iconGroup = svgCanvas.addSvgElementFromJson({
+        const iconGroup = addSvgElementCompat(svgCanvas, {
           element: "g",
           attr: {
             id: svgCanvas.getNextId ? svgCanvas.getNextId() : undefined,
@@ -2804,7 +2830,7 @@
           return;
         }
 
-        const insertedSvg = svgCanvas.addSvgElementFromJson({
+        const insertedSvg = addSvgElementCompat(svgCanvas, {
           element: "svg",
           attr: {
             x,
@@ -2995,6 +3021,7 @@
         if (!res.ok) throw new Error("Load failed");
         const data = await res.json();
         const svgText = data.content || "";
+        lastLoadedSvgText = svgText;
 
         if (svgEditAvailable) {
           if (!svgReady) {
@@ -3061,6 +3088,28 @@
     async function readEditSvg() {
       // First try to read from the editor API.
       const win = iframe && iframe.contentWindow;
+      const handle = await waitForSvgEditor(iframe, 3000);
+      const svgCanvas = getSvgCanvas(iframe, handle);
+
+      if (svgCanvas) {
+        try {
+          if (typeof svgCanvas.getSvgString === "function") {
+            const text = svgCanvas.getSvgString();
+            if (text && typeof text === "string") {
+              return text;
+            }
+          }
+          if (typeof svgCanvas.svgCanvasToString === "function") {
+            const text = svgCanvas.svgCanvasToString();
+            if (text && typeof text === "string") {
+              return text;
+            }
+          }
+        } catch (_err) {
+          // fall through
+        }
+      }
+
       if (win) {
         try {
           if (win.svgEditor && typeof win.svgEditor.getSvgString === "function") {
@@ -3076,9 +3125,11 @@
           // cross-origin or API not available \u2014 fall through
         }
       }
-      // Fallback: if we stored the original SVG text (e.g. for uploaded files
-      // where the editor API is unavailable), offer that instead.
+      // Fallbacks:
+      // 1) pending text queued before editor ready
+      // 2) last loaded source text when editor APIs are unavailable
       if (pendingSvgText) return pendingSvgText;
+      if (lastLoadedSvgText) return lastLoadedSvgText;
       return null;
     }
 
